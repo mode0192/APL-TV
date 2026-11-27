@@ -185,16 +185,25 @@
         var meta;
         if (cur) meta = el("div", "lv__meta", "<span>" + TV.hhmm(cur[0]) + " – " + TV.hhmm(cur[1]) + "</span><div class='bar'><i style='width:" + Math.round(TV.epg.progress(cur) * 100) + "%'></i></div><span>" +
             esc(T("{n} min left", { n: Math.max(1, Math.round((cur[1] - now) / 60000)) })) + "</span>");
-        else meta = el("div", "lv__meta", "<span>" + esc(ch.name) + "</span>");
+        else {
+            // Use the channel's own provider category, not the selected browsing
+            // shortcut (Favorites, Recent, All Channels or a personal group).
+            var category = D.catOf(ch), categoryName = category && (category.name || category.raw);
+            if (categoryName) meta = el("div", "lv__meta", "<span>" + esc(categoryName) + "</span>");
+        }
         // Without a programme, the name already serves as the title.
-        if (cur) { hero.appendChild(title); hero.appendChild(meta); }
+        if (cur) hero.appendChild(title);
+        if (meta) hero.appendChild(meta);
         TV.logoBox(logo, ch, function (hasLogo) {
             // A late response must not alter the header of a different channel.
             if (!hasLogo || brand.parentNode !== hero || name.parentNode !== brand) return;
             brand.replaceChild(logo, name);
             brand.classList.remove("lv__brand--text");
             // Restore the existing header layout for channels with a real logo.
-            if (!cur) { hero.appendChild(title); hero.appendChild(meta); }
+            if (!cur) {
+                if (meta) hero.insertBefore(title, meta);
+                else hero.appendChild(title);
+            }
         });
         if (cur && cur[3]) hero.appendChild(el("div", "lv__desc", esc(cur[3])));
         // What comes next on this channel
