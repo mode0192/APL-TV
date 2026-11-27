@@ -13,7 +13,7 @@
     var PX_MIN = 10, ROW_H = 92, GRID_W = 1520, SPAN_MIN = Math.floor(GRID_W / PX_MIN);
     var root, top, gridBody, rowsEl, ruler, nowLine, catBtn;
     var chans = [], row = 0, focusTime = 0, t0 = 0, scrollY = 0, cells = {}, visible = false, zone = "grid", previewTimer = null, playingId = null;
-    var catId = null;
+    var catId = null, emptyMessage, emptyMode = false;
 
     function build() {
         root = TV.$("v-guide");
@@ -30,6 +30,43 @@
         nowLine = el("div", "guide__now");
         root.appendChild(grid);
         grid.appendChild(nowLine);
+        emptyMessage = el("div", "empty");
+        root.appendChild(emptyMessage);
+    }
+
+    // An IPTV provider can supply EPG automatically (including Xtream and
+    // Stalker short guides). Don't require a manually entered XMLTV URL.
+    function guideAvailable(cat) {
+        if (cat.epg && cat.epg.length) return true;
+        if ((TV.pref("myGuides") || []).some(Boolean)) return true;
+        if (D.sources().some(function (s) { return !s.off && (s.type === "xtream" || s.type === "stalker"); })) return true;
+        return cat.live.chans.some(function (ch) { return TV.epg.has(ch); });
+    }
+    function emptyState() {
+        var cat = D.catalog();
+        if (!cat || !D.sources().length) return "playlist";
+        if (TV.pref("tvGuide") === false) return "disabled";
+        if (!chans.length) return "channels";
+        if (!guideAvailable(cat)) return "guide";
+        return "";
+    }
+    function updateEmpty() {
+        var state = emptyState(), was = emptyMode;
+        emptyMode = !!state;
+        root.classList.toggle("has-empty-state", emptyMode);
+        if (!emptyMode) {
+            if (was) { TV.$("bg").classList.remove("is-dark"); drawRuler(); }
+            return false;
+        }
+        clearTimeout(previewTimer);
+        if (playingId && !TV.osd.isOpen() && !TV.multiview.isOpen()) { TV.player.stop(); playingId = null; }
+        cells = {};
+        var title = state === "playlist" ? T("No playlist yet") : state === "channels" ? T("No channels here.") : T("No guide");
+        var message = state === "disabled" ? T("Turn it on in Settings.") : state === "channels" ? "" : T("Add one in Settings.");
+        emptyMessage.innerHTML = "<div class='empty__title'>" + esc(title) + "</div>" +
+            (message ? "<div class='empty__text'>" + esc(message) + "</div>" : "");
+        TV.bg("", "dark");
+        return true;
     }
 
     function startOfWindow(t) { var d = new Date(t); d.setMinutes(d.getMinutes() < 30 ? 0 : 30, 0, 0); return d.getTime(); }
@@ -62,6 +99,7 @@
     }
 
     function drawRows() {
+        if (updateEmpty()) return;
         rowsEl.innerHTML = "";
         cells = {};
         var first = Math.max(0, row - 4), last = Math.min(chans.length, first + 11);
@@ -135,7 +173,7 @@
         clearTimeout(previewTimer);
         var ch = chans[row];
         // Keep the Channel in the Guide: the one you were watching goes on behind, OK changes it (#35)
-        if (!ch || playingId === ch.id || !TV.pref("autoPreview") || TV.pref("guideKeep")) return;
+        if (!ch || emptyMode || playingId === ch.id || !TV.pref("autoPreview") || TV.pref("guideKeep")) return;
         previewTimer = setTimeout(function () {
             if (!visible) return;
             playingId = ch.id;
@@ -154,6 +192,7 @@
         t0 = startOfWindow(Date.now());
         focusTime = Date.now();
         scrollY = 0;
+        if (updateEmpty()) return;
         drawRuler(); drawRows();
     }
 
@@ -169,6 +208,7 @@
             visible = true;
             document.body.classList.add("in-guide");
             load();
+            if (emptyMode) return;
             if (TV.pref("guideKeep")) {
                 var last = D.channel(TV.pref("lastChannel"));
                 if (last && playingId !== last.id) { playingId = last.id; TV.live.playChannel(last, RECT); }
@@ -176,13 +216,15 @@
         },
         hide: function () {
             visible = false; clearTimeout(previewTimer);
+            if (emptyMode) TV.$("bg").classList.remove("is-dark");
             document.body.classList.remove("in-guide");
             if (!TV.osd.isOpen() && !TV.multiview.isOpen()) { TV.player.stop(); playingId = null; }
         },
-        enter: function () { zone = "grid"; markFocus(); schedulePreview(); },
-        blur: function () { markFocus(); },
+        enter: function () { zone = "grid"; if (emptyMode) return; markFocus(); schedulePreview(); },
+        blur: function () { if (!emptyMode) markFocus(); },
         key: function (code) {
             var K = TV.KEY;
+            if (emptyMode) return code !== K.UP;
             if (zone === "cat") {
                 if (code === K.DOWN) { zone = "grid"; TV.sound.tick(); markFocus(); return true; }
                 if (code === K.UP) return false;
@@ -216,6 +258,7 @@
             return false;
         },
         ok: function () {
+            if (emptyMode) return;
             if (zone === "cat") { pickCategory(); return; }
             var ch = chans[row], c = focusedCell(), p = c && c._p;
             if (!ch) return;
@@ -224,8 +267,9 @@
             if (p[1] <= Date.now() && TV.catchup && TV.catchup.can(ch, p[0])) { TV.catchup.play(ch, p); return; }
             TV.toast(p[1] <= Date.now() ? T("This programme is over") : T("Starts at {t}", { t: TV.hhmm(p[0]) }));
         },
-        canHold: function () { return zone === "grid" && !!chans[row]; },
+        canHold: function () { return !emptyMode && zone === "grid" && !!chans[row]; },
         longOk: function () {
+            if (emptyMode || !chans[row]) return;
             var ch = chans[row], fav = D.isFav(ch.id);
             // the programme focused, kept by the provider: its replay first (issue #10)
             var c0 = focusedCell(), p0 = c0 && c0._p, replay = p0 && !p0[4] && p0[0] <= Date.now() && TV.catchup && TV.catchup.can(ch, p0[0]);
@@ -239,8 +283,16 @@
         }
     };
 
+    D.onChange(function (what) {
+        if (what !== "catalog" || !visible || TV.osd.isOpen() || TV.multiview.isOpen()) return;
+        var cat = D.catalog();
+        if (emptyMode || !cat || !D.sources().length || !cat.live.chans.length || !guideAvailable(cat)) {
+            load();
+            if (TV.shell.focusOn() === "view") view.enter();
+        }
+    });
     TV.epg.onUpdate(function () { if (visible && !TV.osd.isOpen() && !TV.multiview.isOpen()) drawRows(); });
-    setInterval(function () { if (visible) { drawRuler(); } }, 60000);
+    setInterval(function () { if (visible && !emptyMode) { drawRuler(); } }, 60000);
     TV.views = TV.views || {};
     TV.views.guide = view;
 })(window);

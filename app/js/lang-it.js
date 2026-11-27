@@ -632,6 +632,8 @@ window.TV_LANG_IT = {
     "Nothing here yet: hold OK on a title to add it to My List.": "Ancora niente qui: tieni premuto OK su un titolo per aggiungerlo a La mia lista.",
     "Nothing here.": "Niente qui.",
     "No playlist yet": "Ancora nessuna playlist",
+    "No guide": "Nessuna guida",
+    "Turn it on in Settings.": "Attivala nelle Impostazioni.",
     "Add one in Settings.": "Aggiungine una nelle Impostazioni.",
     "Up Next": "A seguire",
     "The Saga": "La saga",
