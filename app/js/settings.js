@@ -99,13 +99,13 @@
         rows.push({ label: T("Live Stream Format"), value: TV.pref("liveFormat") === "m3u8" ? "HLS (m3u8)" : "MPEG-TS", desc: T("For Xtream accounts. Try HLS if channels stutter or do not start."),
             // your choice: APL TV no longer changes it by itself (a frozen picture, HLS refused; js/live.js)
             run: function () { TV.setPref("liveFormat", TV.pref("liveFormat") === "m3u8" ? "ts" : "m3u8"); TV.setPref("liveFormatMine", 1); redraw(); } });
-        var pictureMode = TV.player.pictureMode(), pictureOptions = TV.player.pictureOptions();
+        var pictureMode = TV.player.defaultPictureMode(), pictureOptions = TV.player.pictureOptions();
         rows.push({ label: T("Picture Size"), value: pictureOptions.filter(function (o) { return o[0] === pictureMode; })[0][1], acc: "chevron", icon: "aspect",
-            desc: T("How movies, series and channels fill the screen. Also in the player, third button at the top right."),
+            desc: T("Default picture size for new playback. Changes in the player apply only to the current video."),
             run: function () {
-                var cur = TV.player.pictureMode();
+                var cur = TV.player.defaultPictureMode();
                 TV.menu(T("Picture Size"), TV.player.pictureOptions().map(function (o) {
-                    return { label: o[1], check: o[0] === cur, focus: o[0] === cur, run: function () { TV.player.setPicture(o[0]); redraw(); } };
+                    return { label: o[1], check: o[0] === cur, focus: o[0] === cur, run: function () { TV.player.setDefaultPicture(o[0]); redraw(); } };
                 }));
             } });
         group("audio");

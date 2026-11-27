@@ -94,7 +94,11 @@
     function normalizePicture(mode) {
         return mode === "fill" || Object.prototype.hasOwnProperty.call(RATIOS, mode) ? mode : "fit";
     }
-    function pictureMode() { return normalizePicture(TV.pref("pictureMode")); }
+    // Only Settings persists a default. Old pictureMode was also written by the
+    // in-player menu, so its value cannot safely be treated as an explicit default.
+    var pictureOverride = null;
+    function defaultPictureMode() { return normalizePicture(TV.pref("pictureDefault")); }
+    function pictureMode() { return pictureOverride === null ? defaultPictureMode() : pictureOverride; }
     function pictureOptions() {
         var T = TV.t;
         return [["fit", T("Normal")], ["fill", T("Full")], ["4:3", "4:3"], ["16:9", "16:9"], ["2.35:1", "2.35:1"]];
@@ -126,8 +130,13 @@
         } else if (video) video.style.objectFit = stretch ? "fill" : "contain";
     }
     function setPicture(mode) {
-        TV.setPref("pictureMode", normalizePicture(mode));
-        if (cur) { place(cur.opts.rect); applyPicture(); }
+        if (!cur) return;
+        pictureOverride = normalizePicture(mode);
+        place(cur.opts.rect); applyPicture();
+    }
+    function setDefaultPicture(mode) {
+        TV.setPref("pictureDefault", normalizePicture(mode));
+        if (cur && pictureOverride === null) { place(cur.opts.rect); applyPicture(); }
     }
 
     function closeAv() {
@@ -260,6 +269,12 @@
     function toHls(url) { return String(url).replace(/\.ts(\?|$)/i, ".m3u8$1"); }
     function knownHls(url) { return !!(TV.load("hlsOnly", {}) || {})[fp(url)]; }
     function rememberHls(url) { var m = TV.load("hlsOnly", {}) || {}, k = Object.keys(m); if (k.length > 400) delete m[k[0]]; m[fp(url)] = 1; TV.save("hlsOnly", m); }
+    // Public play starts a new title/channel. Internal play/open calls resolve or
+    // reconnect the same stream and must keep that playback's adjustment.
+    function startPlay(url, opts) {
+        pictureOverride = null;
+        return play(url, opts);
+    }
     function play(url, opts) {
         opts = opts || {};
         loggedTracks = false;
@@ -434,6 +449,7 @@
             try { video.pause(); video.removeAttribute("src"); while (video.firstChild) video.removeChild(video.firstChild); video.load(); } catch (e) {}
         }
         cur = null;
+        pictureOverride = null;
         setVideoState();
     }
 
@@ -795,8 +811,9 @@
     });
 
     TV.player = {
-        play: play, stop: stop, state: state, pause: pause, resume: resume, toggle: toggle, position: position, duration: duration, seekTo: seekTo,
+        play: startPlay, stop: stop, state: state, pause: pause, resume: resume, toggle: toggle, position: position, duration: duration, seekTo: seekTo,
         tracks: tracks, currentTrack: currentTrack, selectTrack: selectTrack, subtitlesOff: subtitlesOff, subtitleDelay: subtitleDelay, setRect: setRect, setPicture: setPicture, pictureMode: pictureMode, pictureOptions: pictureOptions,
+        defaultPictureMode: defaultPictureMode, setDefaultPicture: setDefaultPicture,
         current: function () { return cur; }, isBuffering: function () { return buffering; }, FULL: FULL, native: useAv,
         backAt: function () { return backAt; },
         streamInfo: function () { return useAv && cur ? streamInfo() : null; },
