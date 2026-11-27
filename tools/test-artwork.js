@@ -1,0 +1,370 @@
+#!/usr/bin/env node
+"use strict";
+/* Offline artwork regressions. Run the real app modules with controlled image/network
+   completion so broken providers and late decodes are reproducible without TV hardware. */
+const assert = require("assert");
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+const root = process.env.APL_TEST_ROOT || path.join(__dirname, "..");
+const tests = [];
+function test(name, run) { tests.push({ name, run }); }
+function plain(value) { return JSON.parse(JSON.stringify(value)); }
+function deferred() { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; }
+
+function browser() {
+    let now = 1800000000000, nextTimer = 0;
+    const timers = new Map(), requests = [], saved = {}, ids = {};
+    class Node {
+        constructor(tag) {
+            this.tagName = tag.toUpperCase(); this.nodeName = this.tagName; this.nodeType = 1;
+            this.children = []; this.parentNode = null; this.style = {}; this.className = "";
+            this.scrollHeight = 1; this.offsetTop = this.offsetLeft = 0; this.offsetWidth = 300; this.offsetHeight = 180;
+            this.classList = {
+                contains: k => this.className.split(/\s+/).includes(k),
+                add: k => { if (!this.classList.contains(k)) this.className = (this.className + " " + k).trim(); },
+                remove: k => { this.className = this.className.split(/\s+/).filter(x => x !== k).join(" "); },
+                toggle: (k, on) => { if (on === undefined) on = !this.classList.contains(k); this.classList[on ? "add" : "remove"](k); return on; }
+            };
+        }
+        set innerHTML(value) { this.children.forEach(x => { x.parentNode = null; }); this.children = []; this.html = value; }
+        get innerHTML() { return this.html || ""; }
+        get firstChild() { return this.children[0] || null; }
+        get offsetParent() { return this.parentNode; }
+        get isConnected() { return document.body.contains(this); }
+        appendChild(n) { if (n.parentNode) n.parentNode.removeChild(n); this.children.push(n); n.parentNode = this; return n; }
+        insertBefore(n, before) { if (!before) return this.appendChild(n); if (n.parentNode) n.parentNode.removeChild(n); this.children.splice(this.children.indexOf(before), 0, n); n.parentNode = this; return n; }
+        removeChild(n) { const i = this.children.indexOf(n); if (i >= 0) this.children.splice(i, 1); n.parentNode = null; return n; }
+        replaceChild(n, old) { this.insertBefore(n, old); this.removeChild(old); }
+        contains(n) { return this === n || this.children.some(c => c.contains(n)); }
+        querySelectorAll(selector) { const out = []; const matches = n => selector[0] === "." ? n.classList.contains(selector.slice(1)) : n.tagName.toLowerCase() === selector; function walk(n) { n.children.forEach(c => { if (matches(c)) out.push(c); walk(c); }); } walk(this); return out; }
+        querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
+        setAttribute(k, v) { this[k] = v; }
+        addEventListener() {}
+        getContext() { return { drawImage() {} }; }
+    }
+    const document = { body: new Node("body"), documentElement: new Node("html"), createElement: tag => new Node(tag), addEventListener() {}, hidden: false };
+    document.documentElement.appendChild(document.body);
+    document.getElementById = id => {
+        if (!ids[id]) { ids[id] = new Node("div"); ids[id].id = id; document.body.appendChild(ids[id]); }
+        return ids[id];
+    };
+    function timeout(fn, ms) { const id = ++nextTimer; timers.set(id, { fn, at: now + (ms || 0) }); return id; }
+    function run(ms = 0) {
+        const until = now + ms; let steps = 0;
+        for (;;) {
+            const due = [...timers].filter(([, t]) => t.at <= until).sort((a, b) => a[1].at - b[1].at || a[0] - b[0]);
+            if (!due.length) break;
+            assert(++steps < 1000, "timer loop");
+            const [id, t] = due[0]; now = t.at; timers.delete(id); t.fn();
+        }
+        now = until;
+    }
+    class Image extends Node {
+        constructor() { super("img"); this.naturalWidth = this.width = 1280; this.naturalHeight = this.height = 720; }
+        set src(url) { this.url = url; if (url) requests.push({ url, image: this }); }
+        get src() { return this.url; }
+        load(w = 1280, h = 720) { this.naturalWidth = this.width = w; this.naturalHeight = this.height = h; if (this.onload) this.onload(); }
+        error() { if (this.onerror) this.onerror(); }
+    }
+    class Clock extends Date { static now() { return now; } }
+    const TV = { t: s => s, lang: "en", locale: "en-US" };
+    const context = vm.createContext({ TV, document, navigator: {}, localStorage: { getItem: k => saved[k] || null, setItem: (k, v) => { saved[k] = v; }, removeItem: k => { delete saved[k]; } },
+        console: { log() {} }, Image, Date: Clock, Promise, URL, setTimeout: timeout, clearTimeout: id => timers.delete(id), setInterval() {}, clearInterval() {},
+        requestAnimationFrame: fn => timeout(fn, 16), cancelAnimationFrame: id => timers.delete(id), addEventListener() {}, TV_KEYS: { tmdb: "fixture-key" } });
+    context.window = context;
+    function load(file) { vm.runInContext(fs.readFileSync(path.join(root, "app/js", file), "utf8"), context, { filename: file }); }
+    load("core.js");
+    TV.later = fn => timeout(fn, 0); TV.calm = (fn, ms) => timeout(fn, ms); TV.uncalm = id => timers.delete(id); TV.lift = () => {};
+    TV.log = () => {}; TV.pushNav = () => {}; TV.popNav = () => {};
+    TV.Nav = function () { this.index = 0; this.setTiles = (tiles, index) => { this.index = index; }; this.refocus = this.blur = () => {}; };
+    function last(url) { const r = requests.filter(x => x.url === url).pop(); assert(r, "image was requested: " + url); return r.image; }
+    async function settle(ms = 0) { run(ms); for (let i = 0; i < 15; i++) { await Promise.resolve(); run(); } }
+    return { TV, context, document, load, run, settle, requests, last, timers, clock: ms => { now += ms; } };
+}
+
+test("normalizes provider URL strings, arrays and objects without losing signed queries", () => {
+    const { TV } = browser(), url = "https://images.test/landscape?token=a%2Fb&width=1280";
+    assert.equal(TV.imageUrl(["h", "", null, { url: "  " + url + "  " }]), url);
+    assert.equal(TV.imageUrl({ src: "//images.test/still.jpg" }), "https://images.test/still.jpg");
+    assert.equal(TV.imageUrl("h"), ""); assert.equal(TV.imageUrl({ nope: url }), "");
+    assert.deepEqual(plain(TV.imageUrls([url, [url, { file_path: "/local.jpg" }]])), [url, "/local.jpg"]);
+});
+
+test("image loader tries broken, tiny and portrait candidates before a valid landscape", () => {
+    const h = browser(), urls = ["broken", "tiny", "portrait", "good"].map(x => "https://images.test/" + x);
+    let got = "", errors = 0;
+    h.TV.loadImage(urls, { minAspect: 1.3, onload: (im, url) => { got = url; }, onerror: () => errors++ });
+    h.last(urls[0]).error(); h.last(urls[1]).load(1, 1); h.last(urls[2]).load(500, 750); h.last(urls[3]).load();
+    assert.equal(got, urls[3]); assert.equal(errors, 0);
+    h.run(60000); assert.equal(got, urls[3]); assert.equal(errors, 0);
+});
+
+test("deduplicates resized candidates and reports exhaustion exactly once", () => {
+    const h = browser(); let errors = 0;
+    h.TV.loadImage(["https://image.tmdb.org/t/p/original/a.jpg", "https://image.tmdb.org/t/p/w500/a.jpg"], { size: "w1280", onerror: () => errors++ });
+    h.last("https://image.tmdb.org/t/p/w1280/a.jpg").error(); h.run(60000);
+    assert.equal(h.requests.length, 1); assert.equal(errors, 1);
+});
+
+test("timeout fallback cannot be overwritten by a late decode", async () => {
+    const h = browser(), decode = deferred(); let got = "";
+    const a = "https://images.test/a", b = "https://images.test/b";
+    h.TV.loadImage([a, b], { timeout: 50, onload: (im, url) => { got = url; } });
+    h.last(a).decode = () => decode.promise; h.last(a).load(); h.run(50); h.last(b).load();
+    decode.resolve(); await h.settle(); assert.equal(got, b);
+});
+
+test("cancel and page-current guards suppress stale loads and further fallbacks", async () => {
+    const h = browser(), decode = deferred(), url = "https://images.test/old"; let calls = 0;
+    const cancel = h.TV.loadImage(url, { onload: () => calls++, onerror: () => calls++ });
+    const old = h.last(url); old.decode = () => decode.promise; old.load(); cancel(); decode.resolve(); await h.settle();
+    let current = true;
+    h.TV.loadImage([url, "https://images.test/next"], { current: () => current, onload: () => calls++, onerror: () => calls++ });
+    current = false; h.last(url).error(); h.run(60000);
+    assert.equal(calls, 0); assert.equal(h.requests.length, 2);
+});
+
+function uiBrowser() {
+    const h = browser(), TV = h.TV;
+    TV.data = { resumeOf: () => null, watched: () => false, catOf: () => ({}), inMyList: () => false, sourceOf: () => null, versionKey: it => it.id, onChange: () => {} };
+    TV.meta = { enabled: () => true, want: (it, cb) => cb(null), known: () => null, lookup: () => Promise.resolve(null), certBadge: () => "", imdbBadge: () => "", fmt: n => String(n), certs: () => Promise.resolve(null), similar: () => Promise.resolve([]), season: () => Promise.resolve(null) };
+    h.load("ui.js"); return h;
+}
+
+test("wide card continues from broken provider and metadata landscapes to the metadata poster", async () => {
+    const h = uiBrowser(), TV = h.TV;
+    const a = "https://images.test/episode", b = "https://images.test/backdrop", c = "https://images.test/meta", poster = "https://images.test/poster";
+    const m = { backdrop: c, backdrops: [c], poster, posters: [poster] };
+    TV.meta.known = () => m; TV.meta.want = (it, cb) => cb(m); TV.meta.lookup = () => Promise.resolve(m);
+    const card = TV.card.wide({ kind: "movie", title: "Test", backdrop: b }, { image: a }); h.document.body.appendChild(card); card._art();
+    // Advance every attempted landscape, irrespective of metadata arriving before or after the provider.
+    for (let i = 0; i < 12 && !card.querySelector(".card__img"); i++) {
+        const r = h.requests[h.requests.length - 1]; assert(r, "fallback request");
+        if (r.url === poster) r.image.load(500, 750); else r.image.error();
+        await h.settle();
+    }
+    assert.equal(card.querySelector(".card__img").src, poster);
+});
+
+test("global background clears failed artwork and permits retry", async () => {
+    const h = uiBrowser(), TV = h.TV, a = "https://images.test/a", b = "https://images.test/b";
+    TV.bg(a); await h.settle(400); h.last(a).load(); await h.settle(400);
+    assert(h.document.getElementById("bgImgA").classList.contains("is-on") || h.document.getElementById("bgImgB").classList.contains("is-on"));
+    TV.bg(b); await h.settle(400); h.last(b).error(); await h.settle(400);
+    ["bgImgA", "bgImgB"].forEach(id => assert(!h.document.getElementById(id).classList.contains("is-on")));
+    TV.bg(b); await h.settle(400); assert.equal(h.requests.filter(r => r.url === b).length, 2);
+});
+
+test("a small provider landscape upgrades to sharp metadata while failed upgrades preserve it", async () => {
+    for (const succeeds of [true, false]) {
+        const h = uiBrowser(), result = deferred(), provider = "https://images.test/preview", sharp = "https://images.test/sharp";
+        h.TV.meta.lookup = () => result.promise;
+        const card = h.TV.card.wide({ kind: "movie", title: "Title", backdrop: provider }); h.document.body.appendChild(card); card._art();
+        h.last(provider).load(160, 90); await h.settle(); assert.equal(card.querySelector(".card__img").src, provider);
+        result.resolve({ backdrops: [sharp], backdrop: sharp }); await h.settle();
+        if (succeeds) h.last(sharp).load(1280, 720); else h.last(sharp).error();
+        await h.settle(); assert.equal(card.querySelector(".card__img").src, succeeds ? sharp : provider);
+    }
+});
+
+test("known landscapes precede the provider thumbnail while an explicit episode image keeps priority", async () => {
+    for (const explicit of [false, true]) {
+        const h = uiBrowser(), provider = "https://images.test/preview", sharp = "https://images.test/sharp", episode = "https://images.test/episode";
+        const m = { backdrops: [sharp], backdrop: sharp }; h.TV.meta.known = () => m; h.TV.meta.lookup = () => Promise.resolve(m);
+        const card = h.TV.card.wide({ kind: "series", title: "Title", backdrop: provider }, explicit ? { image: episode } : {});
+        h.document.body.appendChild(card); card._art();
+        const expected = explicit ? episode : sharp; assert.equal(h.requests[0].url, expected);
+        h.last(expected).load(640, 360); await h.settle(); assert.equal(card.querySelector(".card__img").src, expected);
+    }
+});
+
+test("Live/Guide clearing defeats an already decoded background's queued paint", async () => {
+    for (const screen of ["in-live", "in-guide"]) {
+        const h = uiBrowser(), TV = h.TV, url = "https://images.test/a";
+        TV.bg(url); await h.settle(400); h.last(url).load();
+        h.document.body.classList.add(screen); TV.clearBg(); await h.settle(2000);
+        ["bgImgA", "bgImgB"].forEach(id => assert(!h.document.getElementById(id).classList.contains("is-on")));
+        TV.bg(url); await h.settle(400); assert.equal(h.requests.length, 1);
+    }
+});
+
+function metaBrowser(seed) {
+    const h = browser(), TV = h.TV, saved = Object.assign({}, seed), calls = [];
+    const state = { searches: [], responses: {}, season: { episodes: [{ episode_number: 1, name: "Episode", still_path: "/still.jpg", runtime: 44 }] } };
+    h.load("smart.js");
+    TV.idb = { get: k => Promise.resolve(saved[k]), set: (k, v) => { saved[k] = plain(v); return Promise.resolve(true); } };
+    TV.fetchJSON = url => {
+        calls.push(url); const p = new URL(url).pathname.replace("/3", "");
+        if (p.startsWith("/search/")) return Promise.resolve({ results: state.searches });
+        if (p.includes("/season/")) return Promise.resolve(state.season);
+        const m = p.match(/^\/(movie|tv)\/(\d+)$/);
+        assert(m, "only fixture metadata requests: " + p);
+        return Promise.resolve(state.responses[p] || { id: +m[2], title: "Exact title", overview: "Plot", poster_path: "/poster.jpg", backdrop_path: "/backdrop.jpg" });
+    };
+    h.load("meta.js"); return Object.assign(h, { saved, calls, state });
+}
+const want = (h, item, id) => new Promise(resolve => h.TV.meta.want(item, resolve, id));
+
+test("metadata honors explicit, provider and reference IDs without ambiguous name search", async () => {
+    const h = metaBrowser(), it = { kind: "movie", name: "Unmatchable label", tmdb: "88", _ref: { id: 99 } };
+    assert.equal((await h.TV.meta.lookup(it, "77")).tmdbId, 77);
+    assert.equal((await h.TV.meta.lookup(it)).tmdbId, 88);
+    it.tmdb = "invalid"; assert.equal((await h.TV.meta.lookup(it)).tmdbId, 99);
+    it.tmdb = " 00088 "; assert.equal((await want(h, it)).tmdbId, 88);
+    assert.equal(h.TV.meta.known(it, 77).tmdbId, 77);
+    assert.equal(h.calls.length, 3); assert(!h.calls.some(u => u.includes("/search/")));
+});
+
+test("a later authoritative ID recovers from a cached title miss", async () => {
+    const h = metaBrowser(), it = { kind: "series", name: "New title" };
+    assert.equal(await h.TV.meta.lookup(it), null);
+    it.tmdb = "550"; assert.equal((await want(h, it)).tmdbId, 550);
+    assert.equal(h.TV.meta.known(it).tmdbId, 550);
+    assert(h.calls.some(u => u.includes("/tv/550?")));
+});
+
+test("negative metadata caches expire in memory and after restarting the app", async () => {
+    const h = metaBrowser(), it = { kind: "movie", name: "New title" };
+    assert.equal(await h.TV.meta.lookup(it), null); const saved = plain(h.saved), n = h.calls.length;
+    h.clock(1800000); assert.equal(await want(h, it), null); assert.equal(h.calls.length, n);
+    h.clock(1800001); h.state.searches = [{ id: 550, title: "New title", vote_count: 20 }];
+    assert.equal((await want(h, it)).tmdbId, 550);
+    const fresh = metaBrowser(saved); fresh.clock(1800000);
+    assert.equal(await fresh.TV.meta.lookup(it), null); assert.equal(fresh.calls.length, 0);
+    const expired = metaBrowser(saved); expired.clock(3600001); expired.state.searches = h.state.searches;
+    assert.equal((await expired.TV.meta.lookup(it)).tmdbId, 550);
+});
+
+test("metadata cache isolates same-title IDs, media kinds and languages", async () => {
+    const h = metaBrowser(), a = { kind: "movie", name: "Same title", tmdb: "10" }, b = { kind: "movie", name: "Same title", tmdb: "11" };
+    assert.deepEqual((await Promise.all([h.TV.meta.lookup(a), h.TV.meta.lookup(b)])).map(m => m.tmdbId), [10, 11]);
+    assert.equal(h.TV.meta.known(a).tmdbId, 10);
+    h.TV.locale = "fr-FR"; h.TV.lang = "fr"; assert.equal(h.TV.meta.known(a), null);
+    await h.TV.meta.lookup(a); await h.TV.meta.lookup({ kind: "series", name: a.name, tmdb: "10" });
+    assert.equal(h.calls.length, 4); assert(h.calls[2].includes("language=fr-FR")); assert(h.calls[3].includes("/tv/10?"));
+});
+
+test("metadata selects sharp landscape alternatives and keeps a suitable primary first", async () => {
+    const h = metaBrowser();
+    h.state.responses["/movie/10"] = { id: 10, title: "Title", overview: "Plot", backdrop_path: "/small.jpg", images: {
+        backdrops: [{ file_path: "/small.jpg", width: 300, height: 169 }, { file_path: "/portrait.jpg", width: 1000, height: 1500 }, { file_path: "/tiny.jpg", width: 30, height: 20 },
+            { file_path: "/sharp.jpg", width: 1920, height: 1080 }, { file_path: "/sharp.jpg", width: 1920, height: 1080 }, { file_path: "/large.jpg", width: 3840, height: 2160 }, { file_path: "/four.jpg", width: 1920, height: 1080 }, { file_path: "/five.jpg", width: 1920, height: 1080 }],
+        posters: [{ file_path: "/wrong-wide.jpg", width: 1920, height: 1080 }, { file_path: "/poster.jpg", width: 1000, height: 1500 }] } };
+    const m = await h.TV.meta.lookup({ kind: "movie", name: "Title", tmdb: 10 });
+    assert(m.backdrop.endsWith("/large.jpg")); assert.equal(m.backdrops.length, 4); assert.equal(new Set(m.backdrops).size, 4);
+    assert(!m.backdrops.some(u => /portrait|tiny|small/.test(u))); assert.equal(m.posters.length, 1); assert(m.poster.endsWith("/poster.jpg"));
+    h.state.responses["/movie/11"] = { id: 11, title: "Title", overview: "Plot", backdrop_path: "/selected.jpg", images: {
+        backdrops: [{ file_path: "/selected.jpg", width: 1920, height: 1080 }, { file_path: "/larger.jpg", width: 3840, height: 2160 }], posters: [{ file_path: "/available.jpg", width: 1000, height: 1500 }] } };
+    const selected = await h.TV.meta.lookup({ kind: "movie", tmdb: 11 });
+    assert(selected.backdrop.endsWith("/selected.jpg")); assert(selected.poster.endsWith("/available.jpg"));
+});
+
+test("old episode cache refreshes to supported high-resolution stills", async () => {
+    const h = metaBrowser({ "season:10:1:en": { at: 1800000000000, eps: { 1: { still: "https://image.tmdb.org/t/p/w500/stale.jpg" } } } });
+    const s = await h.TV.meta.season(10, 1);
+    assert.equal(s.eps[1].still, "https://image.tmdb.org/t/p/original/still.jpg"); assert.equal(s.eps[1].runtime, 44);
+    const n = h.calls.length; await h.TV.meta.season(10, 1); assert.equal(h.calls.length, n);
+});
+
+test("provider catalogs and old saved rows preserve artwork and parent TMDb identity", async () => {
+    const h = browser(), TV = h.TV; h.load("smart.js");
+    const src = { id: "test", type: "xtream", name: "Fixture", server: "https://provider.test", user: "fixture", pass: "fixture" };
+    TV.load = (key, fallback) => key === "sources" ? [src] : fallback;
+    const answers = { "": { user_info: { auth: 1, status: "active" } }, get_live_categories: [], get_live_streams: [],
+        get_vod_categories: [{ category_id: 1, category_name: "Movies" }], get_series_categories: [{ category_id: 2, category_name: "Series" }],
+        get_vod_streams: [{ stream_id: 1, name: "Film", category_id: 1, stream_icon: { url: "https://images.test/poster.jpg" }, backdrop_path: ["h", "", "https://images.test/movie.jpg"], tmdb: "0", tmdb_id: "456" }],
+        get_series: [{ series_id: 3, name: "Show", category_id: 2, cover: "https://images.test/poster.jpg", backdrop_path: "https://images.test/show.jpg", tmdb: "789" }],
+        get_series_info: { episodes: { "1": [{ id: 31, season: 1, episode_num: 1, info: { movie_image: [], cover_big: { url: "https://images.test/episode.jpg" }, tmdb_id: "999" } }] }, info: {} } };
+    TV.fetchJSON = url => { const action = new URL(url).searchParams.get("action") || ""; assert(action in answers); return Promise.resolve(answers[action]); };
+    h.load("data.js"); const cat = await TV.data.loadSource(src, () => {});
+    assert.equal(cat.movies.items[0].backdrop, "https://images.test/movie.jpg"); assert.equal(cat.movies.items[0].tmdb, "456");
+    assert.equal(cat.series.items[0].backdrop, "https://images.test/show.jpg");
+    for (const kind of ["movies", "series"]) {
+        const restored = TV.data.unpack(TV.data.pack(cat[kind], kind, src.id), kind, src.id).items[0], item = cat[kind].items[0];
+        assert.equal(restored.poster, item.poster); assert.equal(restored.backdrop, item.backdrop); assert.equal(restored.tmdb, item.tmdb);
+    }
+    const eps = await TV.data.seriesInfo(cat.series.items[0]); assert.equal(eps.seasons["1"][0].image, "https://images.test/episode.jpg");
+    assert.equal(eps.seasons["1"][0].tmdb, "999"); assert.equal(cat.series.items[0].tmdb, "789");
+    const old = { packed: 2, cats: [{ id: "test:1" }], dirs: ["https://images.test/"], rows: [["m8", 8, null, "Legacy", null, null, "0|legacy.jpg", 0, null, null, "mp4", true]] };
+    const restored = TV.data.unpack(old, "movies", "test"); assert.equal(restored.items[0].srvDone, true); assert.equal(restored.items[0].poster, "https://images.test/legacy.jpg");
+    assert.deepEqual(plain(TV.data.pack(restored, "movies", "test")), old);
+});
+
+function detailBrowser() {
+    const h = uiBrowser(), TV = h.TV;
+    TV.data.vodInfo = () => Promise.resolve(null); TV.data.seriesInfo = () => Promise.resolve(null);
+    TV.Strip = function (opts) {
+        this.items = opts.items; this.index = 0; this.root = TV.el("div"); this.strip = this.root;
+        this.focus = i => { this.index = i; }; this.setActive = () => {};
+        opts.items.forEach(it => { const c = opts.make(it); this.root.appendChild(c); TV.later(() => { if (c._art) c._art(); }); });
+    };
+    h.load("detail.js"); return h;
+}
+
+test("detail navigation prevents late loads and queued paints from replacing the current movie", async () => {
+    const h = detailBrowser(), TV = h.TV, a = "https://images.test/a", b = "https://images.test/b";
+    TV.detail.open({ id: "a", kind: "movie", name: "A", backdrop: a });
+    const late = h.last(a);
+    TV.detail.open({ id: "b", kind: "movie", name: "B", backdrop: b }); h.last(b).load(); await h.settle();
+    late.load(); await h.settle();
+    const bg = h.document.getElementById("detail").querySelector(".detail__bg"); assert.equal(bg.style.backgroundImage, TV.cssUrl(b));
+    TV.detail.open({ id: "a", kind: "movie", name: "A", backdrop: a });
+    const decode = deferred(); h.last(a).decode = () => decode.promise; h.last(a).load();
+    TV.detail.open({ id: "b", kind: "movie", name: "B", backdrop: b }); h.last(b).load(); await h.settle();
+    decode.resolve(); await h.settle();
+    assert.equal(bg.style.backgroundImage, TV.cssUrl(b));
+    TV.detail.open({ id: "a", kind: "movie", name: "A", backdrop: a }); h.last(a).load();
+    TV.detail.open({ id: "b", kind: "movie", name: "B", backdrop: b }); await h.settle(); assert.notEqual(bg.style.backgroundImage, TV.cssUrl(a));
+});
+
+test("movie and series details use provider backdrop strings and refresh broken catalog images", async () => {
+    for (const kind of ["movie", "series"]) {
+        const h = detailBrowser(), TV = h.TV, url = "https://images.test/provider-" + kind, it = { id: kind, kind, name: "Title", backdrop: "h" };
+        const info = () => Promise.resolve({ info: Object.assign({ backdrop_path: url }, kind === "movie" ? { tmdb_id: "12bad", tmdb: "550" } : { tmdb: "12bad", tmdb_id: "550" }), seasons: {} });
+        TV.data.vodInfo = TV.data.seriesInfo = info;
+        TV.detail.open(it); await h.settle(); h.last(url).load(); await h.settle();
+        assert.equal(h.document.getElementById("detail").querySelector(".detail__bg").style.backgroundImage, TV.cssUrl(url));
+        assert.equal(+it.tmdb, 550);
+    }
+});
+
+test("a broken detail landscape falls through to the existing poster backdrop", async () => {
+    const h = detailBrowser(), TV = h.TV, bad = "https://images.test/broken", poster = "https://images.test/poster";
+    TV.detail.open({ id: "a", kind: "movie", name: "A", backdrop: bad, poster }); h.last(bad).error(); h.last(poster).load(500, 750); await h.settle();
+    assert(h.document.getElementById("detail").querySelector("canvas"));
+});
+
+test("episode stills override low-quality provider images and use the Light Mode size", async () => {
+    for (const small of [false, true]) {
+        const h = detailBrowser(), TV = h.TV; TV.SMALL = small;
+        const ep = { id: "e1", season: 1, episode: 1, image: "https://images.test/low-quality" }, still = "https://image.tmdb.org/t/p/original/still.jpg";
+        const m = { tmdbId: 550 };
+        TV.meta.lookup = () => Promise.resolve(m);
+        TV.meta.season = () => Promise.resolve({ eps: { 1: { name: "Episode", still } } });
+        TV.data.seriesInfo = () => Promise.resolve({ info: { tmdb_id: "550" }, seasons: { "1": [ep] } });
+        TV.detail.open({ id: "series", kind: "series", name: "Series" }); await h.settle(); await h.settle(20);
+        assert.equal(ep._still, still);
+        const url = still.replace("/original/", small ? "/w300/" : "/original/"); h.last(url).load(1280, 720); await h.settle();
+        const art = h.document.getElementById("detail").querySelector(".ep__art"); assert.equal(art.style.backgroundImage, TV.cssUrl(url));
+    }
+});
+
+test("broken episode stills and landscapes continue to the poster fallback", async () => {
+    const h = detailBrowser(), TV = h.TV, ep = { id: "e1", season: 1, episode: 1, image: "https://images.test/broken-ep" }, poster = "https://images.test/poster";
+    TV.data.seriesInfo = () => Promise.resolve({ info: {}, seasons: { "1": [ep] } });
+    TV.detail.open({ id: "series", kind: "series", name: "Series", poster }); await h.settle(); await h.settle(20);
+    h.last(ep.image).error(); h.last(poster).load(500, 750); await h.settle();
+    assert.equal(h.document.getElementById("detail").querySelector(".ep__art").style.backgroundImage, TV.cssUrl(poster));
+});
+
+async function main() {
+    let failed = 0;
+    for (const t of tests) {
+        try { await t.run(); console.log("ok - " + t.name); }
+        catch (e) { failed++; console.error("FAIL - " + t.name + "\n" + e.stack); }
+    }
+    console.log((tests.length - failed) + "/" + tests.length + " artwork regressions passed");
+    if (failed) process.exitCode = 1;
+}
+main();

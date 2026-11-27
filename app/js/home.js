@@ -14,7 +14,7 @@
                        { kind: "movies", id: 878 }, { kind: "series", id: "x:kdrama" }, { kind: "movies", id: 16 }, { kind: "series", id: 35 }, { kind: "movies", id: 27 },
                        { kind: "series", id: "x:netflix" }, { kind: "movies", id: "x:anime" }, { kind: "movies", id: "x:classic" }];
     var genreNames = {}, genresAsked = false;
-    var root, page, heroEl, rowsEl, heroNav, strips = [], zone = -1, featured = [], heroIndex = 0, heroTimer = null, visible = false, dirty = true;
+    var root, page, heroEl, rowsEl, heroNav, strips = [], zone = -1, featured = [], heroIndex = 0, heroTimer = null, heroBgRequest = 0, visible = false, dirty = true;
 
     function build() {
         root = TV.$("v-home");
@@ -64,13 +64,19 @@
         // titles already known to have an adult rating stay out of the banner (see TV.meta.bannerSafe)
         return out.filter(function (x) { return !TV.meta.bannerKnown || TV.meta.bannerKnown(x) !== false; }).slice(0, 12);
     }
+    function backdrops(it, m) { return TV.imageUrls([m && m.backdrops, m && m.backdrop, it && it.backdrop]); }
     /* The backdrop of a banner title, only once its rating is known to be fine; an adult-rated one leaves */
-    function heroBg(item, url) {
-        if (!TV.meta.bannerSafe) { if (url) TV.bg(url); return; }
-        TV.meta.bannerSafe(item).then(function (ok) {
+    function heroBg(item, urls) {
+        if (!visible || zone !== -1 || featured[heroIndex] !== item) return;
+        var my = ++heroBgRequest;
+        function ready(ok) {
+            if (my !== heroBgRequest || !visible || zone !== -1 || featured[heroIndex] !== item) return;
             if (!ok) { dropFeatured(item); return; }
-            if (url && visible && zone === -1 && featured[heroIndex] === item) TV.bg(url);
-        });
+            // An empty set clears the previous title instead of keeping unrelated artwork.
+            TV.bg(urls);
+        }
+        if (!TV.meta.bannerSafe) { ready(true); return; }
+        TV.meta.bannerSafe(item).then(ready);
     }
     function dropFeatured(item) {
         var i = featured.indexOf(item);
@@ -104,7 +110,7 @@
         heroNav = new TV.Nav({ onSelect: function (i) { if (i === 0 && item.kind === "movie") TV.detail.play(item); else TV.detail.open(item); } });
         heroNav.setTiles([play, more], heroNav && zone === -1 ? 0 : 0);
         if (zone !== -1) heroNav.blur();
-        heroBg(item, item.backdrop);
+        heroBg(item, backdrops(item, TV.meta.known && TV.meta.known(item)));
         TV.meta.lookup(item).then(function (m) {
             if (!m || featured[heroIndex] !== item) return;
             if (m.logo) { var im = el("img", "hero__logo"); im.src = m.logo; im.onload = function () { if (title.parentNode) title.parentNode.replaceChild(im, title); }; }
@@ -120,7 +126,7 @@
                 if (age && featured[heroIndex] === item) meta.innerHTML = [age].concat(bits).join("<span class='dot'></span>");
             });
             if (m.overview) desc.textContent = m.overview;
-            if (m.backdrop) heroBg(item, m.backdrop);
+            heroBg(item, backdrops(item, m));
         });
     }
     function rotate() {
@@ -162,11 +168,15 @@
         strips.push(s);
         rowsEl.appendChild(s.root);
     }
+    function currentRowItem(it) {
+        var selected = strips[zone] && strips[zone].current();
+        return visible && zone >= 0 && selected && (selected.item || selected) === it;
+    }
     var bgSoon = TV.debounce(function (it) {
-        if (!visible || !it) return;
+        if (!it || !currentRowItem(it)) return;
         if (it.kind === "movie" || it.kind === "series") {
-            if (it.backdrop) TV.bg(it.backdrop);
-            TV.meta.lookup(it).then(function (m) { if (m && m.backdrop && visible && strips[zone] && strips[zone].current() === it) TV.bg(m.backdrop); });
+            TV.bg(backdrops(it, TV.meta.known && TV.meta.known(it)));
+            TV.meta.lookup(it).then(function (m) { if (m && currentRowItem(it)) TV.bg(backdrops(it, m)); });
         }
     }, 800);
     function focusItem(it, kind) { if (kind === "channel") return; bgSoon(it.item || it); }
@@ -270,7 +280,7 @@
         strips.forEach(function (s, i) { s.setActive(active && i === zone); });
         if (heroNav) { if (active && zone === -1) heroNav.refocus(); else heroNav.blur(); }
         scrollTo();
-        if (active && zone === -1 && featured[heroIndex]) { var fi = featured[heroIndex]; TV.meta.lookup(fi).then(function (m) { if (m && m.backdrop) heroBg(fi, m.backdrop); }); }
+        if (active && zone === -1 && featured[heroIndex]) { var fi = featured[heroIndex]; TV.meta.lookup(fi).then(function (m) { if (m) heroBg(fi, backdrops(fi, m)); }); }
     }
 
     function activate(it, kind) {
@@ -289,11 +299,12 @@
             if (!root) build();
             visible = true;
             if (dirty || !strips.length) render(); else { strips.forEach(function (s) { s.cards.forEach(function (c) { if (c._update) c._update(); }); }); paint(); }
-            if (featured[heroIndex] && featured[heroIndex].backdrop) { TV.bg(""); heroBg(featured[heroIndex], featured[heroIndex].backdrop); } else TV.bg("");
+            TV.bg("");
+            if (featured[heroIndex]) heroBg(featured[heroIndex], backdrops(featured[heroIndex], TV.meta.known && TV.meta.known(featured[heroIndex])));
             // what you watched on your Jellyfin or Emby server from another device: the rows are drawn again when it comes
             if (TV.media && TV.media.fresh) TV.media.fresh();
         },
-        hide: function () { visible = false; clearInterval(heroTimer); TV.meta.clearQueue(); document.body.classList.remove("in-rows"); },
+        hide: function () { visible = false; heroBgRequest++; clearInterval(heroTimer); TV.meta.clearQueue(); document.body.classList.remove("in-rows"); },
         enter: function () { paint(true); },
         blur: function () { if (featured.length) zone = -1; paint(false); },
         key: function (code) {
@@ -358,3 +369,4 @@
     TV.views = TV.views || {};
     TV.views.home = view;
 })(window);
+

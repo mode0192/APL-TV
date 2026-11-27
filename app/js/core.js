@@ -101,6 +101,79 @@
        (600 x 900 for a cover shown 220 px wide: three times the pixels to decode and draw) */
     var SMALLER = { w342: "w185", w500: "w342", w1280: "w780", original: "w780" };     // little memory: covers of a third of the pixels
     TV.sized = function (u, w) { if (TV.SMALL && SMALLER[w]) w = SMALLER[w]; return u ? String(u).replace(/(image\.tmdb\.org\/t\/p\/)[^\/]+\//, "$1" + w + "/") : u; };
+    /* Providers use a URL, a list of URLs, or an image object. Never index a URL as an array:
+       backdrop_path[0] turns "https://..." into "h" and hides the usable fallback. */
+    TV.imageUrls = function (value) {
+        var urls = [];
+        function add(v, depth) {
+            if (!v || depth > 6 || urls.length >= 32) return;
+            if (Array.isArray(v)) { v.forEach(function (x) { add(x, depth + 1); }); return; }
+            if (typeof v === "object") {
+                ["url", "src", "file_path", "path", "original"].forEach(function (k) { if (v[k]) add(v[k], depth + 1); });
+                return;
+            }
+            if (typeof v !== "string") return;
+            v = v.trim();
+            if (/^[\[{]/.test(v)) { try { add(JSON.parse(v), depth + 1); } catch (e) {} return; }
+            if (/^\/\//.test(v)) v = "https:" + v;
+            /* Allow provider endpoints (which need not have a file extension) and local artwork.
+               Bare placeholders, including the old cached "h", are not image addresses. */
+            if (!/^(?:https?:\/\/[^\s/]+|data:image\/|blob:|file:|\/(?!\/)|\.{1,2}\/)/i.test(v) &&
+                !/^[^\s:?#]+\.(?:avif|gif|jpe?g|png|svg|webp)(?:[?#].*)?$/i.test(v)) return;
+            if (urls.indexOf(v) < 0) urls.push(v);
+        }
+        add(value, 0);
+        return urls;
+    };
+    TV.imageUrl = function (value) { return TV.imageUrls(value)[0] || ""; };
+    /* Try artwork in order, including errors, tiny placeholders and stalled requests. A cancelled
+       page (or an older decode finishing late) must never paint over the current title. */
+    TV.loadImage = function (values, opts) {
+        opts = opts || {};
+        var urls = [], at = 0, attempt = 0, ended = false, im = null, timer = null;
+        TV.imageUrls(values).forEach(function (url) {
+            if (opts.size) url = TV.sized(url, opts.size);
+            if (urls.indexOf(url) < 0) urls.push(url);
+        });
+        function clean(abort) {
+            clearTimeout(timer); timer = null;
+            if (im) { im.onload = im.onerror = null; if (abort) { try { im.src = ""; } catch (e) {} } }
+        }
+        function cancel() { if (ended) return; ended = true; attempt++; clean(true); }
+        function current(n) {
+            if (ended || (n !== undefined && n !== attempt)) return false;
+            if (opts.current && !opts.current()) { cancel(); return false; }
+            return true;
+        }
+        function next() {
+            if (!current()) return;
+            clean(true);
+            if (at >= urls.length) { ended = true; if (opts.onerror) opts.onerror(); return; }
+            var url = urls[at++], n = ++attempt, image = im = new Image();
+            function fail() { if (current(n)) next(); }
+            function ready() {
+                if (!current(n)) return;
+                ended = true; clean(false);
+                if (opts.onload) opts.onload(image, url);
+            }
+            image.onload = function () {
+                if (!current(n)) return;
+                var w = image.naturalWidth || image.width, h = image.naturalHeight || image.height;
+                if (w < (opts.minWidth || 60) || h < (opts.minHeight || 60) || !w || !h ||
+                    (opts.minAspect && w / h < opts.minAspect)) { fail(); return; }
+                try {
+                    var decoded = image.decode && image.decode();
+                    if (decoded && decoded.then) { decoded.then(ready, ready); return; }
+                } catch (e) {}
+                ready();
+            };
+            image.onerror = fail;
+            timer = setTimeout(fail, opts.timeout || 12000);
+            try { image.src = url; } catch (e) { fail(); }
+        }
+        next();
+        return cancel;
+    };
     /* Apple's activity indicator: eight rounded bars around a centre, the brightest one going round (the whole turns
        in eight steps on a layer of its own: nothing is painted again while it turns) */
     TV.spinner = function (size) { return "<span class='aspin' style='width:" + (size || 64) + "px;height:" + (size || 64) + "px'><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>"; };
@@ -599,3 +672,4 @@
         try { global.tizen.application.getCurrentApplication().hide(); } catch (e) { TV.exit(); }
     };
 })(window);
+

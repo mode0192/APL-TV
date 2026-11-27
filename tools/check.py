@@ -2,6 +2,7 @@
 """Checks run before every package and on every push (GitHub Actions).
 
 - every script parses (node --check), the app's and the helper service's;
+- artwork selection, caching and asynchronous image fallbacks pass offline regressions;
 - every text shown in the interface (TV.t("...")) has its French, Spanish and Polish translations (app/js/lang-fr.js, lang-es.js, lang-pl.js);
 - the version is the same in app/config.xml, app/js/app.js and app/service/service.js;
 - no personal file is tracked by git (keys, development log, fonts, sounds, certificates).
@@ -29,6 +30,13 @@ for s in scripts:
     r = subprocess.run(["node", "--check", s], capture_output=True, text=True)
     if r.returncode != 0:
         errors.append("syntax: %s\n%s" % (os.path.relpath(s, ROOT), r.stderr.strip()))
+
+# ---- artwork loading and cache regressions (no network or browser installation) ----
+r = subprocess.run(["node", os.path.join(ROOT, "tools", "test-artwork.js")], capture_output=True, text=True)
+if r.returncode != 0:
+    errors.append("artwork regressions:\n" + r.stdout.strip() + "\n" + r.stderr.strip())
+else:
+    print(r.stdout.strip().splitlines()[-1])
 
 # ---- translations ----
 keys = []

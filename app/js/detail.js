@@ -15,6 +15,7 @@
     var root, inner, bgEl, item = null, meta = null, btnNav = null, zone = "btns", zones = ["btns"], isOpen = false, token = 0;
     var seasons = {}, seasonKeys = [], seasonIndex = 0, seasonEls = [], seasonRow = null, epStrip = null, tmdbTv = 0;
     var certInfo = null, mainEl, sectionEl, castStrip = null, castEl = null, extras = [], extraLists = {}, onCloseCb = null, history = [], lastClosed = null;
+    var providerArt = {}, bgRequest = 0, bgLoads = [], bgKey = "";
 
     function build() {
         root = TV.$("detail");
@@ -26,28 +27,63 @@
         root.appendChild(inner);
     }
 
-    function setBg(url) {
-        url = TV.sized(url, "w1280");
-        if (!url) return;
-        var im = new Image();
-        im.onload = function () { bgEl.style.backgroundImage = TV.cssUrl(url); var c = bgEl.querySelector("canvas"); if (c) bgEl.removeChild(c); };
-        im.src = url;
+    function cancelBg() {
+        bgRequest++;
+        bgLoads.forEach(function (cancel) { cancel(); });
+        bgLoads = [];
     }
-    /* No backdrop (#49: a portal's series without TMDB, the page was all black): its poster behind, drawn small and
-       stretched by the browser, blurred that way without a filter (cheap on an LG), darkened by the page's shade */
-    function posterBg(url, my) {
-        url = TV.sized(url, "w342");
-        if (!url) return;
-        var im = new Image();
-        im.onload = function () {
-            if (my !== token || bgEl.style.backgroundImage) return;
-            var c = document.createElement("canvas"), w = 24, h = Math.max(1, Math.round(w * im.height / im.width));
-            c.width = w; c.height = h; c.className = "detail__poster";
-            try { c.getContext("2d").drawImage(im, 0, 0, w, h); } catch (e) { return; }
-            var old = bgEl.querySelector("canvas"); if (old) bgEl.removeChild(old);
-            bgEl.appendChild(c);
-        };
-        im.src = url;
+    function removePosterBg() {
+        var c = bgEl.querySelector("canvas");
+        if (c) bgEl.removeChild(c);
+    }
+    function validTmdbId(value) {
+        if (typeof value !== "number" && typeof value !== "string") return 0;
+        var text = String(value).trim();
+        if (!/^\d+$/.test(text)) return 0;
+        var id = Number(text);
+        return isFinite(id) && id > 0 && id <= 9007199254740991 ? id : 0;
+    }
+    /* Metadata and provider details arrive independently. Keep the current page's good picture
+       while trying better landscapes, and only use its blurred poster after all landscapes fail. */
+    function refreshBg() {
+        if (!isOpen || !item) return;
+        var my = token, it = item, m = meta || {}, info = providerArt;
+        var landscapes = TV.imageUrls([m.backdrops, m.backdrop, info.backdrop_path, info.backdrop, it.backdrop]);
+        var posters = TV.imageUrls([m.posters, m.poster, info.cover_big, info.cover, info.movie_image, info.stream_icon, it.poster]);
+        var key = JSON.stringify([landscapes, posters]);
+        if (key === bgKey) return;
+        bgKey = key;
+        cancelBg();
+        var request = bgRequest;
+        function current() { return isOpen && my === token && request === bgRequest && item === it; }
+        function posterFallback() {
+            if (!current() || bgEl.style.backgroundImage) return;
+            bgLoads.push(TV.loadImage(posters, {
+                size: "w342", current: current,
+                onload: function (im) {
+                    TV.later(function () {
+                        if (!current() || bgEl.style.backgroundImage) return;
+                        var c = document.createElement("canvas"), w = 24;
+                        c.width = w; c.height = Math.max(1, Math.round(w * (im.naturalHeight || im.height) / (im.naturalWidth || im.width)));
+                        c.className = "detail__poster";
+                        try { c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); } catch (e) { return; }
+                        removePosterBg();
+                        bgEl.appendChild(c);
+                    });
+                }
+            }));
+        }
+        bgLoads.push(TV.loadImage(landscapes, {
+            size: "w1280", minAspect: 1.2, current: current,
+            onload: function (im, url) {
+                TV.later(function () {
+                    if (!current()) return;
+                    bgEl.style.backgroundImage = TV.cssUrl(url);
+                    removePosterBg();
+                });
+            },
+            onerror: posterFallback
+        }));
     }
 
     function open(it, opts) {
@@ -59,24 +95,26 @@
         else if (!opts.push && !opts.back) history = [];
         item = it; meta = null; certInfo = null; seasons = {}; seasonKeys = []; seasonIndex = 0; epStrip = null; castStrip = null; extras = []; extraLists = {}; zone = "btns"; tmdbTv = 0;
         var my = ++token;
+        cancelBg(); bgKey = ""; providerArt = {};
         isOpen = true;
         root.classList.add("is-open");
         bgEl.style.backgroundImage = "";
-        setBg(it.backdrop || "");
-        var oldC = bgEl.querySelector("canvas"); if (oldC) bgEl.removeChild(oldC);
-        if (!it.backdrop && it.poster) posterBg(it.poster, my);
+        removePosterBg();
+        refreshBg();
         draw();
         TV.pushNav(screen);
         var t0 = Date.now();
         // Stremio: a movie's streams join its Versions (a title of the playlist is found in Stremio by its IMDb id, from TMDB)
         stremioFor(it, null, my);
         // TMDB at once: usually already known from the covers, so the page is complete in its first frame
-        TV.meta.lookup(it, it._ref && it._ref.id).then(function (m) {
+        TV.meta.lookup(it).then(function (m) {
             if (my !== token || !m || meta) return;
+            var knownId = validTmdbId(it.tmdb);
+            if (knownId && knownId !== +m.tmdbId) return;
             meta = m;
             stremioFor(it, m, my);
             if (it.kind === "series") tmdbTv = m.tmdbId;
-            if (m.backdrop) setBg(m.backdrop);
+            refreshBg();
             drawSoon();
             loadExtras(my);
             if (TV.DEV) TV.log("detail complete in " + (Date.now() - t0) + " ms");
@@ -85,17 +123,20 @@
         provider.then(function (info) {
             if (my !== token) return null;
             var tmdbId = 0;
+            providerArt = info && (info.info || info) || {};
+            // A URL may be a string, an array, or an old invalid cached value such as "h".
+            if (!TV.imageUrl(it.backdrop)) it.backdrop = TV.imageUrl([providerArt.backdrop_path, providerArt.backdrop]);
+            if (!TV.imageUrl(it.poster)) it.poster = TV.imageUrl([providerArt.cover_big, providerArt.cover, providerArt.movie_image, providerArt.stream_icon]);
             if (it.kind === "movie" && info && info.info) {
-                tmdbId = parseInt(info.info.tmdb_id, 10) || 0;
+                tmdbId = validTmdbId(info.info.tmdb_id) || validTmdbId(info.info.tmdb);
                 it._plot = info.info.plot || info.info.description || "";
                 it._dur = parseInt(info.info.duration_secs, 10) || 0;
-                if (!it.backdrop && info.info.backdrop_path && info.info.backdrop_path[0]) { it.backdrop = info.info.backdrop_path[0]; setBg(it.backdrop); }
             }
             if (it.kind === "series" && info) {
                 seasons = info.seasons || {};
                 if (it._imdb) setTimeout(function () { addStremioEps(it, my); }, 0);
                 seasonKeys = Object.keys(seasons).filter(function (k) { return seasons[k].length; }).sort(function (a, b) { return a - b; });
-                tmdbId = parseInt(info.info && (info.info.tmdb || info.info.tmdb_id), 10) || 0;
+                tmdbId = info.info ? validTmdbId(info.info.tmdb) || validTmdbId(info.info.tmdb_id) : 0;
                 if (!it.plot && info.info && info.info.plot) it.plot = info.info.plot;
                 var start = startEp();
                 if (start) seasonKeys.forEach(function (k, i) { if (seasons[k].indexOf(start.ep) >= 0) seasonIndex = i; });
@@ -108,6 +149,15 @@
                     else TV.toast(T("This episode is not in that version."));
                 }
             }
+            if (tmdbId > 0) {
+                it.tmdb = tmdbId;
+                if (it.kind === "series") tmdbTv = tmdbId;
+                if (meta && +meta.tmdbId !== tmdbId) {
+                    meta = null; certInfo = null; extraLists = {};
+                    bgEl.style.backgroundImage = ""; removePosterBg(); bgKey = "";
+                }
+            }
+            refreshBg();
             drawSoon();
             return meta && (!tmdbId || meta.tmdbId === tmdbId) ? meta : TV.meta.lookup(it, tmdbId);
         }).then(function (m) {
@@ -115,7 +165,7 @@
             var changed = m !== meta;
             meta = m;
             if (it.kind === "series") tmdbTv = m.tmdbId;
-            if (changed && m.backdrop) setBg(m.backdrop);
+            if (changed) refreshBg();
             if (changed) { drawSoon(); extraLists = {}; loadExtras(my); }
             stremioFor(it, m, my);
             if (it.kind === "series") enrichSeason();
@@ -126,6 +176,7 @@
     function close() {
         if (history.length) { var prev = history.pop(); token++; open(prev, { back: true }); return; }
         token++;
+        cancelBg(); bgKey = "";
         lastClosed = item;
         isOpen = false;
         root.classList.remove("is-open");
@@ -320,6 +371,7 @@
     }
     function makeEp(ep) {
         var c = el("div", "ep"), art = el("div", "ep__art"), key = item.id + "|" + ep.id;
+        var owner = item, m = meta || {}, info = providerArt, my = token, season = seasonKeys[seasonIndex], request = 0, loads = [];
         var r = D.resumeOf(key);
         if (D.watched(item, ep)) { art.appendChild(el("div", "ep__seen", TV.icon("check", 20) + esc(T("Watched")))); c.classList.add("is-seen"); }
         else if (r && r.dur) { var b = el("div", "card__bar"); b.innerHTML = "<i style='width:" + Math.round(100 * Math.min(1, r.pos / r.dur)) + "%'></i>"; art.appendChild(b); }
@@ -328,8 +380,24 @@
         c.appendChild(el("div", "ep__t", esc(ep._name || ep.title || T("Episode {n}", { n: ep.episode }))));
         c.appendChild(el("div", "ep__d", esc(ep._plot || ep.plot || "")));
         c._art = function () {
-            var url = TV.sized(ep._still || ep.image || (meta && meta.backdrop) || item.backdrop || item.poster, "w500");     // the poster rather than black (#49)
-            if (url) { var im = new Image(); im.onload = function () { TV.later(function () { art.style.backgroundImage = TV.cssUrl(url); }); }; im.src = url; }
+            loads.forEach(function (cancel) { cancel(); }); loads = [];
+            var draw = ++request;
+            function current() { return isOpen && my === token && item === owner && draw === request && seasonKeys[seasonIndex] === season; }
+            function show(im, url) { TV.later(function () { if (current()) art.style.backgroundImage = TV.cssUrl(url); }); }
+            function posterFallback() {
+                loads.push(TV.loadImage([m.posters, m.poster, info.cover_big, info.cover, info.movie_image, owner.poster], {
+                    size: "w500", current: current, onload: show
+                }));
+            }
+            function landscapeFallback() {
+                loads.push(TV.loadImage([m.backdrops, m.backdrop, info.backdrop_path, info.backdrop, owner.backdrop], {
+                    size: "w780", minAspect: 1.2, current: current, onload: show, onerror: posterFallback
+                }));
+            }
+            // TMDB stills use their own image sizes; do not rewrite a full still to a poster-sized w500.
+            loads.push(TV.loadImage([ep._still, ep.image], {
+                size: TV.SMALL ? "w300" : "original", minAspect: 1.2, current: current, onload: show, onerror: landscapeFallback
+            }));
         };
         return c;
     }
@@ -355,14 +423,14 @@
     function enrichSeason() {
         var k = seasonKeys[seasonIndex];
         if (!tmdbTv || !k) return;
-        var my = token;
-        TV.meta.season(tmdbTv, k).then(function (s) {
-            if (!s || my !== token) return;
+        var my = token, tvId = tmdbTv;
+        TV.meta.season(tvId, k).then(function (s) {
+            if (!s || my !== token || tvId !== tmdbTv) return;
             var changed = false;
             (seasons[k] || []).forEach(function (ep) {
                 var x = s.eps[ep.episode];
                 if (!x) return;
-                ep._name = x.name; ep._plot = x.overview; if (x.still && !ep.image) ep._still = x.still; if (!ep.dur && x.runtime) ep.dur = x.runtime * 60;
+                ep._name = x.name; ep._plot = x.overview; if (TV.imageUrl(x.still)) ep._still = TV.imageUrl(x.still); if (!ep.dur && x.runtime) ep.dur = x.runtime * 60;
                 changed = true;
             });
             if (changed && seasonKeys[seasonIndex] === k) drawSoon();
@@ -638,3 +706,4 @@
             open(v, { back: true, playEp: { season: ep.season, episode: ep.episode, pos: pos } });
         } };
 })(window);
+

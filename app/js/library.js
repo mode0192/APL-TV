@@ -14,6 +14,7 @@
     function isMedia(s) { return !!s && (s.type === "jellyfin" || s.type === "plex"); }
     function label(s) { return s.type === "plex" ? "Plex" : s.kind === "emby" ? "Emby" : "Jellyfin"; }
     function firstRow() { return T("Recently Added"); }
+    function backdrops(item, m) { return TV.imageUrls([m && m.backdrops, m && m.backdrop, item && item.backdrop]); }
     /* The tabs of the media servers: "Plex", "Jellyfin"… (the server's own name when two have the same) */
     function tabs() {
         var list = D.sources().filter(isMedia), count = {};
@@ -87,12 +88,12 @@
             heroNav = new TV.Nav({ onSelect: function (i) { if (i === 0 && item.kind === "movie") TV.detail.play(item); else TV.detail.open(item); } });
             heroNav.setTiles([play, more], 0);
             if (zone !== -1 || TV.shell.focusOn() !== "view") heroNav.blur();
-            if (visible && zone === -1) TV.bg(item.backdrop || "");
+            if (visible && zone === -1 && featured[heroIndex] === item) TV.bg(backdrops(item, TV.meta.known && TV.meta.known(item)));
             TV.meta.lookup(item).then(function (m) {
-                if (!m || featured[heroIndex] !== item) return;
+                if (!m || !visible || featured[heroIndex] !== item) return;
                 if (m.logo) { var im = el("img", "hero__logo"); im.src = m.logo; im.onload = function () { if (title.parentNode) title.parentNode.replaceChild(im, title); }; }
                 if (m.overview && !item.plot) desc.textContent = m.overview;
-                if (!item.backdrop && m.backdrop && visible && zone === -1) TV.bg(m.backdrop);
+                if (zone === -1) TV.bg(backdrops(item, m));
             });
         }
         function rotate() {
@@ -106,10 +107,14 @@
         }
 
         /* ---------- the rows ---------- */
+        function currentRowItem(it) {
+            var selected = strips[zone] && strips[zone].current();
+            return visible && zone >= 0 && selected && (selected.item || selected) === it;
+        }
         var bgSoon = TV.debounce(function (it) {
-            if (!visible || !it) return;
-            if (it.backdrop) TV.bg(it.backdrop);
-            else TV.meta.lookup(it).then(function (m) { if (m && m.backdrop && visible && strips[zone] && strips[zone].current() === it) TV.bg(m.backdrop); });
+            if (!it || !currentRowItem(it)) return;
+            TV.bg(backdrops(it, TV.meta.known && TV.meta.known(it)));
+            TV.meta.lookup(it).then(function (m) { if (m && currentRowItem(it)) TV.bg(backdrops(it, m)); });
         }, 800);
         function addRow(title, items, kind, opts) {
             if (!items.length) return;
@@ -174,7 +179,7 @@
             strips.forEach(function (s, i) { s.setActive(active && i === zone); });
             if (heroNav) { if (active && zone === -1) heroNav.refocus(); else heroNav.blur(); }
             scrollTo();
-            if (zone === -1 && featured[heroIndex] && visible) TV.bg(featured[heroIndex].backdrop || "");
+            if (zone === -1 && featured[heroIndex] && visible) TV.bg(backdrops(featured[heroIndex], TV.meta.known && TV.meta.known(featured[heroIndex])));
         }
         function activate(it) {
             if (!it) return;
