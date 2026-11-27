@@ -29,7 +29,7 @@
 .detail { background: #10131b; }
 .srow { background: rgba(255,255,255,0.16); }
 .chip { background: rgba(255,255,255,0.16); }
-.chip.is-current { background: rgba(255,255,255,0.30); }
+.chip.is-current { background: rgba(255,255,255,0.42); }
 .btn { background: rgba(255,255,255,0.20); }
 .btn--primary { background: rgba(255,255,255,0.32); }
 .kb__key { background: rgba(255,255,255,0.14); }
@@ -55,7 +55,7 @@
 .lv__chips { position: absolute; left: 0; right: 0; top: 566px; height: 80px; overflow: hidden; }
 .lv__chipstrip { position: absolute; left: 96px; top: 10px; display: flex; gap: 14px; transition: transform 220ms var(--ease); will-change: transform; }
 .lv__chips .chip { background: rgba(255,255,255,0.18); color: #fff; }
-.lv__chips .chip.is-current { background: rgba(255,255,255,0.34); }
+.lv__chips .chip.is-current { background: rgba(255,255,255,0.44); }
 .lv__chips .chip.is-focused { background: #fff; color: #1c1c1e; }
 .lv__cards { position: absolute; left: 0; right: 0; top: 660px; height: 300px; }
 .lv__cardin { position: absolute; left: 96px; top: 0; height: 300px; transition: transform 220ms var(--ease); will-change: transform; }
