@@ -96,6 +96,10 @@
         var p = src.server + "/" + kind + "/" + encodeURIComponent(src.user) + "/" + encodeURIComponent(src.pass) + "/" + id;
         return p + "." + (ext || "ts");
     }
+    function catalogTmdbId(value) {
+        var id = String(value === undefined || value === null ? "" : value).trim();
+        return /^\d+$/.test(id) && +id > 0 && isFinite(+id) ? id : "";
+    }
 
     function catList(raw, srcId, kind) {
         return (raw || []).map(function (c) {
@@ -148,7 +152,9 @@
                 var t = S.title(m.name);
                 out.movies.items.push({
                     id: src.id + "|m" + m.stream_id, src: src.id, sid: m.stream_id, kind: "movie", name: m.name, title: t.title !== m.name ? t.title : undefined, year: t.year || yearOf(m.year || m.releaseDate || m.release_date),
-                    poster: m.stream_icon || "", cat: src.id + ":" + m.category_id, rating: parseFloat(m.rating) || 0, added: parseInt(m.added, 10) || 0, ext: m.container_extension || "mp4"
+                    poster: TV.imageUrl(m.stream_icon), cat: src.id + ":" + m.category_id, rating: parseFloat(m.rating) || 0, added: parseInt(m.added, 10) || 0, ext: m.container_extension || "mp4",
+                    backdrop: TV.imageUrl(m.backdrop_path) || TV.imageUrl(m.backdrop) || undefined,
+                    tmdb: catalogTmdbId(m.tmdb) || catalogTmdbId(m.tmdb_id) || undefined
                 });
             });
             progress(T("Loading series…"));
@@ -161,9 +167,10 @@
                 var t = S.title(s.name), y = t.year || parseInt(String(s.releaseDate || s.release_date || "").slice(0, 4), 10) || 0;
                 out.series.items.push({
                     id: src.id + "|s" + s.series_id, src: src.id, seriesId: s.series_id, kind: "series", name: s.name, title: t.title !== s.name ? t.title : undefined, year: y,
-                    poster: s.cover || "", cat: src.id + ":" + s.category_id, rating: parseFloat(s.rating) || 0,
+                    poster: TV.imageUrl(s.cover), cat: src.id + ":" + s.category_id, rating: parseFloat(s.rating) || 0,
                     added: parseInt(s.last_modified, 10) || 0,
-                    backdrop: (s.backdrop_path && s.backdrop_path[0]) || undefined
+                    backdrop: TV.imageUrl(s.backdrop_path) || TV.imageUrl(s.backdrop) || undefined,
+                    tmdb: catalogTmdbId(s.tmdb) || catalogTmdbId(s.tmdb_id) || undefined
                 });
             });
             return out;
@@ -457,15 +464,16 @@
        a big Xtream account (27,000 channels, 100,000 movies) fits only this way. */
     var FIELDS = {
         live: ["id", "sid", "url", "num", "name", "raw", "q", "key", "logo", "cat", "epg", "arch", "cx", "cs"],
-        // srvDone (watched on your Jellyfin or Emby server) last: the other sources' rows end before it, no bigger
-        movies: ["id", "sid", "url", "name", "title", "year", "poster", "cat", "rating", "added", "ext", "srvDone"],
-        series: ["id", "seriesId", "name", "title", "year", "poster", "cat", "rating", "added", "backdrop", "eps"]
+        // New columns are appended so older saved rows keep the same field positions.
+        movies: ["id", "sid", "url", "name", "title", "year", "poster", "cat", "rating", "added", "ext", "srvDone", "backdrop", "tmdb"],
+        series: ["id", "seriesId", "name", "title", "year", "poster", "cat", "rating", "added", "backdrop", "eps", "tmdb"]
     };
     var PICS = { logo: 1, poster: 1, backdrop: 1 };
     function pack(part, kind, srcId) {
         var list = kind === "live" ? part.chans : part.items, idx = {}, F = FIELDS[kind], cut = srcId.length + 1, dirs = [], dirIdx = {};
         part.cats.forEach(function (c, i) { idx[c.id] = i; });
         function pic(v) {
+            v = TV.imageUrl(v);
             if (!v) return null;
             var k = v.lastIndexOf("/") + 1, d = v.slice(0, k);
             if (dirIdx[d] === undefined) { dirIdx[d] = dirs.length; dirs.push(d); }
@@ -1434,7 +1442,7 @@
     function seriesInfo(item) {
         if (item.eps) {
             var seasons = {};
-            item.eps.forEach(function (e) { (seasons[e.season] = seasons[e.season] || []).push({ id: e.id, season: e.season, episode: e.episode, title: "", url: e.url, image: e.image }); });
+            item.eps.forEach(function (e) { (seasons[e.season] = seasons[e.season] || []).push({ id: e.id, season: e.season, episode: e.episode, title: "", url: e.url, image: TV.imageUrl(e.image) }); });
             Object.keys(seasons).forEach(function (s) { seasons[s].sort(function (a, b) { return a.episode - b.episode; }); });
             return Promise.resolve({ seasons: seasons, info: {} });
         }
@@ -1449,7 +1457,7 @@
                 seasons[s] = (eps[s] || []).map(function (e) {
                     var inf = e.info || {};
                     return { id: e.id, season: parseInt(e.season || s, 10), episode: parseInt(e.episode_num, 10) || 0, title: epTitle(e.title, item), ext: e.container_extension || "mp4",
-                             image: inf.movie_image || inf.cover_big || "", plot: inf.plot || inf.description || "", dur: parseInt(inf.duration_secs, 10) || 0, tmdb: inf.tmdb_id || "" };
+                             image: TV.imageUrl(inf.movie_image) || TV.imageUrl(inf.cover_big), plot: inf.plot || inf.description || "", dur: parseInt(inf.duration_secs, 10) || 0, tmdb: inf.tmdb_id || "" };
                 }).sort(function (a, b) { return a.episode - b.episode; });
             });
             return { seasons: seasons, info: j && j.info || {} };

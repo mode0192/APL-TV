@@ -13,47 +13,62 @@
     var TV = global.TV, el = TV.el, esc = TV.esc, T = TV.t;
 
     /* ---------- backdrop ---------- */
-    var bgFlip = false, bgUrl = "", bgTimer = null;
-    // Live TV and Guide use the plain backdrop until their video starts.
-    // Clear both layers immediately, including a picture still loading.
-    TV.clearBg = function () {
-        bgUrl = "";
-        TV.uncalm(bgTimer);
-        bgTimer = null;
-        TV.$("bg").classList.remove("is-dark");
+    var bgFlip = false, bgUrl = "", bgTimer = null, bgCancel = null, bgRequest = 0;
+    function clearBgImages() {
         ["bgImgA", "bgImgB"].forEach(function (id) {
             var img = TV.$(id);
             img.classList.remove("is-on");
             img.style.backgroundImage = "";
         });
+    }
+    // Live TV and Guide use the plain backdrop until their video starts.
+    // Clear both layers immediately, including a picture still loading.
+    TV.clearBg = function () {
+        bgUrl = "";
+        bgRequest++;
+        TV.uncalm(bgTimer);
+        bgTimer = null;
+        if (bgCancel) bgCancel();
+        bgCancel = null;
+        TV.$("bg").classList.remove("is-dark");
+        clearBgImages();
     };
-    TV.bg = function (url, mode) {
-        url = TV.sized(url, "w1280");
+    TV.bg = function (value, mode) {
+        var urls = TV.imageUrls(value), key = urls.map(function (url) { return TV.sized(url, "w1280"); }).join("\n");
         // Ignore late artwork requests from a page that is no longer visible.
-        if (url && (document.body.classList.contains("in-live") || document.body.classList.contains("in-guide"))) return;
+        if (urls.length && (document.body.classList.contains("in-live") || document.body.classList.contains("in-guide"))) return;
         var b = TV.$("bg");
         b.classList.toggle("is-dark", mode === "dark");
-        if (url === bgUrl) return;
-        bgUrl = url;
+        if (key === bgUrl) return;
+        bgUrl = key;
+        var my = ++bgRequest;
+        function current() { return my === bgRequest; }
         TV.uncalm(bgTimer);
+        if (bgCancel) bgCancel();
+        bgCancel = null;
         bgTimer = TV.calm(function () {
-            var a = TV.$(bgFlip ? "bgImgA" : "bgImgB"), o = TV.$(bgFlip ? "bgImgB" : "bgImgA");
-            if (!url) { a.classList.remove("is-on"); o.classList.remove("is-on"); return; }
-            var im = new Image();
-            im.onload = function () {
-                var swap = function () {
-                    if (bgUrl !== url) return;
-                    TV.calm(function () {
-                        if (bgUrl !== url) return;
+            bgTimer = null;
+            if (!current()) return;
+            if (!urls.length) { clearBgImages(); return; }
+            bgCancel = TV.loadImage(urls, {
+                size: "w1280", minAspect: 1.2, current: current,
+                onload: function (im, url) {
+                    bgTimer = TV.calm(function () {
+                        if (!current()) return;
+                        var a = TV.$(bgFlip ? "bgImgA" : "bgImgB"), o = TV.$(bgFlip ? "bgImgB" : "bgImgA");
                         if (TV.mark) TV.mark("bg");
                         a.style.backgroundImage = TV.cssUrl(url);
                         a.classList.add("is-on"); o.classList.remove("is-on");
                         bgFlip = !bgFlip;
                     }, 380);
-                };
-                if (im.decode) im.decode().then(swap, swap); else swap();
-            };
-            im.src = url;
+                },
+                onerror: function () {
+                    if (!current()) return;
+                    // Do not leave another title's picture behind after every candidate fails.
+                    bgUrl = "";
+                    clearBgImages();
+                }
+            });
         }, 380);
     };
 
@@ -443,29 +458,36 @@
         var fb = node.querySelector(".card__fallback");
         if (fb) fb.style.display = "none";
     }
-    function artLoader(node, url, size, onFail) {
-        url = TV.sized(url, size || "w342");
+    function artLoader(node, urls, size, onFail, minAspect, onLoad) {
         return function () {
-            if (!url) { if (onFail) onFail(); return; }
-            var im = new Image();
-            im.onerror = function () { if (onFail) onFail(); };
-            im.onload = function () {
-                // a provider's "no picture" image (a few pixels, or a tiny logo) counts as no cover
-                if (im.naturalWidth < 60 || im.naturalHeight < 60) { if (onFail) onFail(); return; }
-                if (TV.DEV) {
-                    var st = TV._artStats = TV._artStats || { n: 0, w: 0, big: 0, tmdb: 0, max: 0 };
-                    st.n++; st.w += im.naturalWidth; if (im.naturalWidth > 400) st.big++; if (url.indexOf("image.tmdb.org") >= 0) st.tmdb++; if (im.naturalWidth > st.max) st.max = im.naturalWidth;
-                    if (st.n % 40 === 0) TV.log("art stats: " + st.n + " pictures, average width " + Math.round(st.w / st.n) + " px, wider than 400: " + st.big + ", widest " + st.max + ", from TMDB: " + st.tmdb);
-                }
-                var go = function () { TV.later(function () { putArt(node, im); }); };
-                if (im.decode) im.decode().then(go, go); else go();
-            };
-            im.src = url;
+            var request = node._artRequest = (node._artRequest || 0) + 1;
+            function current() { return request === node._artRequest; }
+            if (node._artCancel) node._artCancel();
+            var cancel = TV.loadImage(urls, {
+                size: size || "w342", minAspect: minAspect, current: current,
+                onload: function (im, url) {
+                    if (TV.DEV) {
+                        var st = TV._artStats = TV._artStats || { n: 0, w: 0, big: 0, tmdb: 0, max: 0 };
+                        st.n++; st.w += im.naturalWidth; if (im.naturalWidth > 400) st.big++; if (url.indexOf("image.tmdb.org") >= 0) st.tmdb++; if (im.naturalWidth > st.max) st.max = im.naturalWidth;
+                        if (st.n % 40 === 0) TV.log("art stats: " + st.n + " pictures, average width " + Math.round(st.w / st.n) + " px, wider than 400: " + st.big + ", widest " + st.max + ", from TMDB: " + st.tmdb);
+                    }
+                    TV.later(function () {
+                        if (!current()) return;
+                        putArt(node, im);
+                        if (onLoad) onLoad(im, url);
+                    });
+                },
+                onerror: function () { if (current() && onFail) onFail(); }
+            });
+            // An empty candidate list may already have started the next tier synchronously.
+            if (current()) node._artCancel = cancel;
+            else cancel();
         };
     }
     TV.card = {
         poster: function (item) {
             var c = el("div", "card card--poster"), art = el("div", "card__art");
+            var artCycle = 0;
             art.appendChild(el("div", "card__fallback", esc(item.title || item.name)));
             var rate = el("div", "card__rate");
             art.appendChild(rate);
@@ -478,13 +500,19 @@
             else if (r && r.dur && item.kind === "movie") { var b = el("div", "card__bar"); b.innerHTML = "<i style='width:" + Math.round(100 * r.pos / r.dur) + "%'></i>"; art.appendChild(b); }
             c._art = function () {
                 // The provider's cover first; if it is missing or broken, TMDB's
-                var found = null, failed = !item.poster, swapped = false;
-                function fromTmdb() { if (failed && found && found.poster && !swapped) { swapped = true; artLoader(art, found.poster)(); } }
-                if (item.poster) artLoader(art, item.poster, null, function () { failed = true; fromTmdb(); })();
+                var cycle = ++artCycle, found = null, failed = !TV.imageUrl(item.poster), swapped = false;
+                function fromTmdb() {
+                    if (cycle === artCycle && failed && found && !swapped) {
+                        swapped = true;
+                        artLoader(art, [found.posters, found.poster])();
+                    }
+                }
+                if (!failed) artLoader(art, item.poster, null, function () { failed = true; fromTmdb(); })();
                 if (TV.meta.enabled()) TV.meta.want(item, function (m) {
-                    if (!m) return;
+                    if (!m || cycle !== artCycle) return;
                     found = m; fromTmdb();
                     if (m.imdb || (!item.year && m.year)) TV.later(function () {
+                        if (cycle !== artCycle) return;
                         if (m.imdb) rate.innerHTML = TV.meta.imdbBadge(m.imdb);
                         if (!item.year && m.year) sub.textContent = m.year;
                     });
@@ -496,6 +524,7 @@
         wide: function (item, opts) {
             opts = opts || {};
             var c = el("div", "card card--wide"), art = el("div", "card__art");
+            var artCycle = 0;
             art.appendChild(el("div", "card__fallback", esc(item.title || item.name)));
             var txt = el("div", "card__wtxt");
             txt.innerHTML = "<div class='card__wtitle'>" + esc(opts.title || item.title || item.name) + "</div><div class='card__wsub'>" + esc(opts.sub || "") + "</div>";
@@ -503,15 +532,40 @@
             if (opts.progress) { var b = el("div", "card__bar"); b.innerHTML = "<i style='width:" + Math.round(opts.progress * 100) + "%'></i>"; art.appendChild(b); }
             c.appendChild(art);
             c._art = function () {
-                var url = opts.image || item.backdrop, failed = !url, found = null, swapped = false;
+                var cycle = ++artCycle, known = TV.meta.known && TV.meta.known(item);
+                var found = known || null, failed = false, weak = false, loaded = "", started = false;
+                var primary = TV.imageUrls([opts.image, known && known.backdrops, known && known.backdrop, item.backdrop]);
+                var primarySized = primary.map(function (url) { return TV.sized(url, "w780"); });
+                var explicit = TV.imageUrls(opts.image).map(function (url) { return TV.sized(url, "w780"); });
+                var waitMeta = TV.meta.enabled() && (item.kind === "movie" || item.kind === "series");
+                var metaDone = !waitMeta;
                 function next() {
-                    if (!failed || swapped) return;
-                    if (found && found.backdrop) { swapped = true; artLoader(art, found.backdrop, "w780")(); }
-                    else if (found !== null || !(TV.meta.enabled() && (item.kind === "movie" || item.kind === "series"))) { if (item.poster) { swapped = true; artLoader(art, item.poster)(); } }
+                    if (cycle !== artCycle || (!failed && !weak) || !metaDone || started) return;
+                    started = true;
+                    var landscapes = TV.imageUrls(found && [found.backdrops, found.backdrop]).filter(function (url) {
+                        url = TV.sized(url, "w780");
+                        return failed ? primarySized.indexOf(url) < 0 : url !== loaded;
+                    });
+                    if (!failed) {
+                        // A small but usable provider image remains visible if the sharper alternatives fail.
+                        artLoader(art, landscapes, "w780", null, 1.2)();
+                        return;
+                    }
+                    artLoader(art, landscapes, "w780", function () {
+                        if (cycle === artCycle) artLoader(art, [found && found.posters, found && found.poster, item.poster], "w500")();
+                    }, 1.2)();
                 }
-                if (url) artLoader(art, url, "w780", function () { failed = true; next(); })();
-                if (TV.meta.enabled() && (item.kind === "movie" || item.kind === "series")) TV.meta.lookup(item).then(function (m) { found = m || false; next(); });
-                else next();
+                artLoader(art, primary, "w780", function () { failed = true; next(); }, 1.2, function (im, url) {
+                    if (cycle !== artCycle) return;
+                    loaded = url;
+                    // Match the 420 x 236 artwork box in tv.css; an explicit episode image keeps priority.
+                    weak = explicit.indexOf(url) < 0 && (im.naturalWidth < 420 || im.naturalHeight < 236);
+                    next();
+                })();
+                if (waitMeta) TV.meta.lookup(item).then(function (m) {
+                    if (cycle !== artCycle) return;
+                    found = m || known || null; metaDone = true; next();
+                }, function () { if (cycle === artCycle) { metaDone = true; next(); } });
             };
             c._item = item;
             return c;

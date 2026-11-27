@@ -16,14 +16,17 @@
     var KEY = (global.TV_KEYS && global.TV_KEYS.tmdb) || (TV.load && TV.load("tmdbKey", "")) || "";
     var API = "https://api.themoviedb.org/3", IMG = "https://image.tmdb.org/t/p/";
     var CINEMETA = "https://v3-cinemeta.strem.io/meta/";
-    var MAX_AGE = 30 * 86400 * 1000;
+    var MAX_AGE = 30 * 86400 * 1000, MISS_AGE = 3600 * 1000;
     var memo = {}, inflight = {};
 
     function tmdb(path, params) {
         var u = API + path + (path.indexOf("?") < 0 ? "?" : "&") + "api_key=" + KEY + (params ? "&" + params : "");
         return TV.fetchJSON(u, { timeout: 15000, noProxy: true });
     }
-    function img(p, size) { return p ? IMG + (size || "w780") + p : ""; }
+    function img(p, size) {
+        p = typeof p === "string" ? p.trim() : "";
+        return /^\/[^\/\s]/.test(p) ? IMG + (size || "w780") + p : "";
+    }
     /* TMDB's search, in your language: movies and series (t: title, o: original title, y: year), the best known first */
     function searchTitles(q) {
         if (!KEY || !q) return Promise.resolve([]);
@@ -40,9 +43,45 @@
         return tmdb("/" + (kind === "series" || kind === "tv" ? "tv" : "movie") + "/" + id + "/external_ids").then(function (j) { return (j && j.imdb_id) || ""; }, function () { return ""; });
     }
 
-    function cacheKey(item) {
+    function positiveId(value) {
+        var s = String(value === undefined || value === null ? "" : value).trim(), n;
+        if (!/^\d+$/.test(s)) return 0;
+        n = Number(s);
+        return n > 0 && n <= 9007199254740991 && Math.floor(n) === n ? n : 0;
+    }
+    function itemId(item, explicit) {
+        return positiveId(explicit) || positiveId(item && item.tmdb) || positiveId(item && item._ref && item._ref.id);
+    }
+    function cacheKey(item, explicit) {
+        var id = itemId(item, explicit), prefix = "v6:" + (TV.locale || TV.lang || "en") + ":" + (item.kind === "series" ? "tv" : "movie") + ":";
+        if (id) return prefix + "id:" + id;
         var t = S.title(item.name || item.title);
-        return "v5:" + (item.kind === "series" ? "tv" : "movie") + ":" + S.fold(t.title) + ":" + (t.year || item.year || "");
+        return prefix + "title:" + S.fold(t.title) + ":" + (t.year || item.year || "");
+    }
+    function fresh(m, id) {
+        return !!m && Date.now() - m.at < (m.none ? MISS_AGE : MAX_AGE) && (!id || positiveId(m.tmdbId) === id);
+    }
+    function valueOf(m) { return m && !m.none ? m : null; }
+
+    /* Keep a few alternatives from this exact title. A sharp landscape wins over a
+       small selected image; a portrait or tiny placeholder is not a backdrop. */
+    function imageChoices(path, images, size, landscape) {
+        var primary = img(path, size), seen = {}, choices = [];
+        function add(p, info) {
+            var url = img(p, size);
+            if (!url || seen[url]) return;
+            seen[url] = true;
+            var w = Number(info.width) || 0, h = Number(info.height) || 0;
+            var ratio = w && h ? w / h : Number(info.aspect_ratio) || 0;
+            if ((w && w < 60) || (h && h < 60)) return;
+            if (ratio && (landscape ? ratio < 1.3 : ratio >= 1)) return;
+            var quality = !w || !h ? 1 : (w >= (landscape ? 1280 : 500) && h >= (landscape ? 640 : 500) ? 2 : 0);
+            choices.push({ url: url, quality: quality, primary: url === primary ? 1 : 0, area: w * h, order: choices.length });
+        }
+        (Array.isArray(images) ? images : []).forEach(function (x) { if (x) add(x.file_path, x); });
+        if (primary && !seen[primary]) add(path, {});
+        choices.sort(function (a, b) { return b.quality - a.quality || b.primary - a.primary || b.area - a.area || a.order - b.order; });
+        return choices.slice(0, 4).map(function (x) { return x.url; });
     }
 
     function pickLogo(images) {
@@ -119,13 +158,15 @@
                 var vids = (d.videos && d.videos.results || []).filter(function (v) { return v.site === "YouTube"; });
                 var pick = function (lang, type) { return vids.filter(function (v) { return v.type === type && (!lang || v.iso_639_1 === lang); }).sort(function (a, b) { return (b.official ? 1 : 0) - (a.official ? 1 : 0); })[0]; };
                 var trailer = pick(TV.lang, "Trailer") || pick(TV.lang, "Teaser") || pick("en", "Trailer") || pick("", "Trailer") || pick("", "Teaser");
+                var backdrops = imageChoices(d.backdrop_path, d.images && d.images.backdrops, "w1280", true);
+                var posters = imageChoices(d.poster_path, d.images && d.images.posters, "w500", false);
                 return {
                     tmdbId: d.id, kind: kind, title: d.title || d.name || "", original: d.original_title || d.original_name || "",
                     overview: d.overview || "", tagline: d.tagline || "",
                     year: parseInt(String(d.release_date || d.first_air_date || "").slice(0, 4), 10) || 0,
                     runtime: d.runtime || (d.episode_run_time && d.episode_run_time[0]) || 0,
                     genres: (d.genres || []).map(function (g) { return g.name; }).slice(0, 3),
-                    backdrop: img(d.backdrop_path, "w1280"), poster: img(d.poster_path, "w500"), logo: pickLogo(d.images),
+                    backdrop: backdrops[0] || "", backdrops: backdrops, poster: posters[0] || "", posters: posters, logo: pickLogo(d.images),
                     imdbId: imdbId, imdb: rating, tmdb: d.vote_count > 20 ? Math.round(d.vote_average * 10) / 10 : 0,
                     cast: (d.credits && d.credits.cast || []).slice(0, 20).map(function (c) { return { id: c.id, name: c.name, role: c.character || "", photo: img(c.profile_path, "w185") }; }),
                     director: director, seasons: d.number_of_seasons || 0, trailer: trailer ? trailer.key : "",
@@ -143,12 +184,13 @@
     /* Everything about a movie or a series (item from data.js; tmdbId when the provider gives it) */
     function lookup(item, tmdbId) {
         if (!KEY || !item) return Promise.resolve(null);
-        var key = cacheKey(item), fly = key + (tmdbId ? "#" + tmdbId : "");
-        if (memo[key] && (!tmdbId || memo[key].tmdbId === tmdbId)) return Promise.resolve(memo[key]);
+        tmdbId = itemId(item, tmdbId);
+        var key = cacheKey(item, tmdbId), fly = key;
+        if (fresh(memo[key], tmdbId)) return Promise.resolve(valueOf(memo[key]));
         if (inflight[fly]) return inflight[fly];
         var kind = item.kind === "series" ? "tv" : "movie";
         var p = TV.idb.get("meta:" + key).then(function (saved) {
-            if (saved && Date.now() - saved.at < MAX_AGE && (!tmdbId || saved.tmdbId === tmdbId)) return saved;
+            if (fresh(saved, tmdbId)) return saved;
             var t = S.title(item.name || item.title);
             var id = tmdbId ? Promise.resolve({ id: tmdbId }) : search(kind, t.title || item.title, t.year || item.year);
             return id.then(function (r) {
@@ -157,8 +199,8 @@
             });
         }).then(function (m) {
             delete inflight[fly];
-            m = m && !m.none ? m : null;
             memo[key] = m;
+            m = valueOf(m);
             if (m && TV.data && TV.data.checkTheme) TV.data.checkTheme(item, m);
             return m;
         }, function (e) { delete inflight[fly]; TV.log("meta " + item.title + ": " + e.message); return null; });
@@ -205,22 +247,23 @@
 
     /* Ratings for the covers on screen, a few at a time */
     var queue = [], running = 0;
-    function want(item, cb) {
-        var key = cacheKey(item);
-        function done(m) {
+    function want(item, cb, tmdbId) {
+        var id = itemId(item, tmdbId), key = cacheKey(item, id);
+        function done(m, sourceKey) {
             cb(m);
-            var late = fillImdb(key, m);
+            var late = fillImdb(sourceKey || key, m);
             if (late) late.then(function (m2) { if (m2) { try { cb(m2); } catch (e) {} } });
         }
-        if (key in memo) { done(memo[key]); return; }
-        queue.push({ item: item, cb: done });
+        if (fresh(memo[key], id)) { done(valueOf(memo[key])); return; }
+        queue.push({ item: item, tmdbId: tmdbId, cb: done });
         pump();
     }
     function pump() {
         while (running < 4 && queue.length) {
             var job = queue.pop();                    // the most recent first: what was just put on screen
             running++;
-            lookup(job.item, job.item._ref && job.item._ref.id).then(function (j) { return function (m) { running--; try { j.cb(m); } catch (e) {} pump(); }; }(job));
+            var sourceKey = cacheKey(job.item, job.tmdbId);
+            lookup(job.item, job.tmdbId).then(function (j, k) { return function (m) { running--; try { j.cb(m, k); } catch (e) {} pump(); }; }(job, sourceKey));
         }
     }
     function clearQueue() { queue = []; }
@@ -228,12 +271,12 @@
     /* A season's episodes from TMDB: names, plots and pictures in your language */
     function season(tvId, n) {
         if (!KEY || !tvId) return Promise.resolve(null);
-        var key = "season:" + tvId + ":" + n + ":" + TV.lang;
+        var key = "season2:" + tvId + ":" + n + ":" + (TV.locale || TV.lang);
         return TV.idb.get(key).then(function (saved) {
             if (saved && Date.now() - saved.at < MAX_AGE) return saved;
             return tmdb("/tv/" + tvId + "/season/" + n, "language=" + TV.locale).then(function (s) {
                 var out = { at: Date.now(), eps: {} };
-                (s.episodes || []).forEach(function (e) { out.eps[e.episode_number] = { name: e.name, overview: e.overview, still: img(e.still_path, "w500"), runtime: e.runtime || 0 }; });
+                (s.episodes || []).forEach(function (e) { out.eps[e.episode_number] = { name: e.name, overview: e.overview, still: img(e.still_path, "original"), runtime: e.runtime || 0 }; });
                 TV.idb.set(key, out);
                 return out;
             });
@@ -689,7 +732,11 @@
 
     /* "7.8" with a decimal comma in French and Polish */
     function fmt(n) { return n ? n.toFixed(1).replace(".", TV.lang === "fr" || TV.lang === "es" || TV.lang === "pl" || TV.lang === "it" ? "," : ".") : ""; }
-    function known(item) { return memo[cacheKey(item)] || null; }      // what is already known, without asking TMDB
+    function known(item, tmdbId) {      // what is already known, without asking TMDB
+        if (!item) return null;
+        var id = itemId(item, tmdbId), m = memo[cacheKey(item, id)];
+        return fresh(m, id) ? valueOf(m) : null;
+    }
     function imdbBadge(n) { return n ? '<span class="imdb"><b>IMDb</b><span>' + fmt(n) + "</span></span>" : ""; }
 
     function setKey(k) {
