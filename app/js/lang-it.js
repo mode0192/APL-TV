@@ -555,6 +555,8 @@ window.TV_LANG_IT = {
     "Interface Sounds": "Suoni dell'interfaccia",
     "The sounds of APL Launcher when you move and press OK.": "I suoni di APL Launcher quando ti sposti e premi OK.",
     "Animations": "Animazioni",
+    "Reduce Glass Appearance": "Riduci l'effetto vetro",
+    "Use the simple Home button style for glass surfaces, without shiny gradients or rims. Applies immediately.": "Usa lo stile semplice dei pulsanti della Home per le superfici in vetro, senza sfumature lucide o bordi riflettenti. Si applica subito.",
     "Off: everything appears at once.": "Disattivate: tutto appare subito.",
     "Time Format": "Formato ora",
     "Language": "Lingua",
