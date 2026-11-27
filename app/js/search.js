@@ -129,7 +129,10 @@
         });
     }
     // your addons were found to play more titles: they join the rows of the search on the screen
-    D.onChange(function (w) { if (w === "virtual" && visible && lastRemote) mergeRemote(); });
+    D.onChange(function (w) {
+        if (w === "catalog" || w === "hidden") { renderedQuery = null; if (visible && query) runSoon(); }
+        else if (w === "virtual" && visible && lastRemote) mergeRemote();
+    });
     /* The results fill the whole screen under the field: the list inside moves, never the frame, so nothing
        is cut at the bottom. In the results the keyboard steps aside, the field goes up, the tab bar hides. */
     function paint() {
@@ -145,7 +148,7 @@
     }
 
     var view = {
-        show: function () { if (!root) build(); visible = true; TV.bg("", "dark"); paint(); if (D.prefold) D.prefold(); },
+        show: function () { if (!root) build(); visible = true; TV.bg("", "dark"); if (renderedQuery === null && query) run(); paint(); if (D.prefold) D.prefold(); },
         hide: function () { visible = false; TV.$("bg").classList.remove("is-dark"); document.body.classList.remove("in-results"); },
         enter: function () { zone = "field"; paint(); },
         blur: function () { paint(); },
