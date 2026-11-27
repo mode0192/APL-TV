@@ -384,10 +384,25 @@
         if (epStrip) epStrip.setActive(zone === "eps");
         extras.forEach(function (x) { x.strip.setActive(zone === x.id); });
         if (castStrip) castStrip.setActive(zone === "cast");
-        // the row in use comes up under the top of the screen; the first screen when on the buttons
-        var target = zone === "seasons" || zone === "eps" ? seasonRow : zone === "cast" ? castEl : (extraOf(zone) ? extraOf(zone).strip.root : null);
-        var y = target ? topIn(target) - 110 : 0;
-        inner.style.transform = "translateY(" + (-Math.max(0, y)) + "px)";
+        scrollDetail();
+    }
+    function scrollDetail() {
+        var y = 0;
+        if (zone === "seasons" || zone === "eps") {
+            // Show the season selector and the whole episode row, not the
+            // season selector at the top of the screen. Use the actual
+            // unscaled card height, including its text, and match the
+            // section's 96px side padding on the 1080px design surface.
+            // Both zones share the same target, so Down/Up does not jump.
+            var row = epStrip && epStrip.items.length ? epStrip.strip : seasonRow;
+            if (row) y = topIn(row) + row.offsetHeight - (1080 - 96);
+        } else {
+            // Other detail rows keep their existing navigation.
+            var target = zone === "cast" ? castEl : (extraOf(zone) ? extraOf(zone).strip.root : null);
+            if (target) y = topIn(target) - 110;
+        }
+        var transform = "translateY(" + (-Math.max(0, y)) + "px)";
+        if (inner.style.transform !== transform) inner.style.transform = transform;
     }
 
     function firstEp() { var k = seasonKeys[0]; return k ? seasons[k][0] : null; }
@@ -608,7 +623,12 @@
                 return;
             }
             var s = stripOf(zone);
-            if (s && (code === K.LEFT || code === K.RIGHT)) { if (!s.move(code === K.LEFT ? -1 : 1)) TV.sound.edge(); }
+            if (s && (code === K.LEFT || code === K.RIGHT)) {
+                // Newly built episode cards can have taller descriptions.
+                var count = zone === "eps" ? s.cards.length : 0;
+                if (!s.move(code === K.LEFT ? -1 : 1)) TV.sound.edge();
+                else if (zone === "eps" && s.cards.length !== count) scrollDetail();
+            }
         },
         ok: function () {
             if (zone === "btns") { btnNav.ok(); return; }
