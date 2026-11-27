@@ -71,14 +71,28 @@
         var cat = D.catalog(), adult = TV.pref("showAdult");
         var list = [
             { id: "fav", name: T("Favorites"), count: D.favIds().length },
-            { id: "recent", name: T("Recent"), count: (TV.load("recent", []) || []).length },
-            { id: "all", name: T("All Channels"), count: 0 }
+            { id: "recent", name: T("Recent"), count: (TV.load("recent", []) || []).length }
         ];
         D.chanGroups().forEach(function (g) { list.push({ id: "grp:" + g.id, name: g.name, count: g.ids.length, mine: true }); });   // your own groups
-        (cat ? cat.live.cats : []).forEach(function (c) { if ((adult || !c.adult) && !c.off) { list.push(c); list[2].count += c.count; } });
+        (cat ? cat.live.cats : []).forEach(function (c) { if ((adult || !c.adult) && !c.off) { list.push(c); } });
         // first: every category in a list (a big account has hundreds: too many to scroll through here)
         list.unshift({ id: "pick", name: T("Categories"), count: 0 });
         return list;
+    }
+    // There is no aggregate All Channels selection in Live TV anymore.
+    // Prefer the first visible provider category, then a personal group, then Favorites.
+    function firstCategoryIndex() {
+        for (var i = 3; i < cats.length; i++) if (!cats[i].mine) return i;
+        return cats.length > 3 ? 3 : 1;
+    }
+    function openLiveCategoryPicker(onPick) {
+        var cur = cats[catIndex] && cats[catIndex].id;
+        var groups = cats.filter(function (c) { return c.mine; });
+        if (cats.length <= 3) {
+            TV.toast(T("No channels here."));
+            return;
+        }
+        pickCategory(cur, onPick, groups);
     }
     /* Every category of your channels in a vertical list, by country or region when there are many.
        Used by Live TV (its first chip), the Guide, and Movies and Series (kindKey "movies" or "series", after their
@@ -111,13 +125,13 @@
                      run: function () { TV.menu(g.name, g.cats.map(item)); } };
         })));
     }
-    // Keep the full category catalog for the picker, but render only four chips.
+    // Keep the full category catalog for the picker, but render only three chips.
     // A provider category or personal group is represented by the first chip.
-    function selectedChip() { return catIndex >= 4 ? 0 : catIndex; }
+    function selectedChip() { return catIndex >= 3 ? 0 : catIndex; }
     function buildChips() {
         var selected = cats[catIndex], picker = selectedChip() === 0 && selected && selected.id !== "pick" ? selected : cats[0];
         chipStrip.innerHTML = "";
-        chipEls = cats.slice(0, 4).map(function (c, i) {
+        chipEls = cats.slice(0, 3).map(function (c, i) {
             var label = i === 0 ? picker : c;
             var icon = c.id === "fav" ? TV.icon("star", 22) + "&nbsp;&nbsp;" : c.id === "pick" ? TV.icon("list", 22) + "&nbsp;&nbsp;" : "";
             var name = (label.tag ? "<span class='lrow__flag'>" + esc(label.tag) + "</span>" : "") + esc(label.name);
@@ -150,7 +164,7 @@
         var selected = cats[catIndex] && cats[catIndex].id;
         cats = categories();
         var next = categoryIndex(selected), moved = next < 1;
-        catIndex = moved ? categoryIndex("all") : next;
+        catIndex = moved ? firstCategoryIndex() : next;
         if (zone !== "chips") chipIndex = selectedChip();
         buildChips(); paintChips();
         return moved;
@@ -501,7 +515,7 @@
             cats = categories();
             var want = TV.pref("liveCat");
             if (want === "fav" && !D.favIds().length) want = null;
-            catIndex = D.favIds().length ? 1 : Math.min(4, cats.length - 1);   // after Categories: Favorites, or your first category
+            catIndex = want === "all" ? firstCategoryIndex() : (D.favIds().length ? 1 : firstCategoryIndex());
             var index = categoryIndex(want);
             if (index > 0) catIndex = index;
             chipIndex = selectedChip();
@@ -548,10 +562,9 @@
         ok: function () {
             if (emptyMode) return;
             if (zone === "chips" && chipIndex === 0) {
-                var cur = cats[catIndex] && cats[catIndex].id;
-                pickCategory(cur, function (c) {
+                openLiveCategoryPicker(function (c) {
                     chooseCategory(categoryIndex(c.id));
-                }, cats.filter(function (x) { return x.id === "fav" || x.id === "recent" || x.id === "all" || x.mine; }));
+                });
                 return;
             }
             if (zone === "chips") { chooseCategory(chipIndex); return; }
@@ -583,18 +596,14 @@
                 if (infoFor === cards.current()) showInfo(cards.current());
             }, 500);
         },
-        /* Back (#47, as in TiviMate): deep in a list, to its first channel; there, to All Channels; then out as before */
+        /* Back: deep in a list, to its first channel; there, back to navigation. */
         backHandled: function () {
             if (emptyMode) return false;
-            if (zone === "chips") { chipIndex = selectedChip(); zone = "cards"; cards.setActive(true); paintChips(); return true; }
-            if (cards.items.length && cards.index > 0) { cards.focus(0); TV.sound.tick(); return true; }
-            var all = -1;
-            for (var i = 0; i < cats.length; i++) if (cats[i].id === "all") { all = i; break; }
-            if (all >= 0 && catIndex !== all) {
-                catIndex = all; chipIndex = selectedChip(); buildChips(); paintChips(); loadCategory();
-                zone = cards.items.length ? "cards" : "chips"; cards.setActive(zone === "cards"); paintChips(); TV.sound.tick();
-                return true;
+            if (zone === "chips") {
+                if (!cards.items.length) return false;
+                chipIndex = selectedChip(); zone = "cards"; cards.setActive(true); paintChips(); return true;
             }
+            if (cards.items.length && cards.index > 0) { cards.focus(0); TV.sound.tick(); return true; }
             return false;
         },
         playChannel: function (ch) { fullScreen(ch); }
