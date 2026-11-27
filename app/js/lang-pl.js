@@ -244,6 +244,7 @@ window.TV_LANG_PL = {
     "{n} min left": "Pozostało: {n} min",
     "Resume": "Wznów",
     "Start Over": "Od początku",
+    "Pause": "Wstrzymaj",
     "Play": "Odtwórz",
     "Resume S{s} E{e}": "Wznów S{s} O{e}",
     "Play S{s} E{e}": "Odtwórz S{s} O{e}",

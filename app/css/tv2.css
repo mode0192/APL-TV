@@ -270,9 +270,11 @@
 .osd--vod .osd__seek .bar { height: 10px; }
 .osd__bar.is-scrubbing .pv__titles { visibility: hidden; }
 .pv__times { display: flex; align-items: center; gap: 14px; margin-top: 14px; font-size: 24px; font-weight: 600; color: rgba(255,255,255,0.88); font-variant-numeric: tabular-nums; }
-.pv__pp { display: flex; color: #fff; }
 .pv__end { margin-left: auto; color: rgba(255,255,255,0.6); font-weight: 500; }
-.pv__tabs { display: flex; gap: 16px; margin-top: 20px; }
+.pv__tabs { display: flex; align-items: center; gap: 16px; margin-top: 20px; height: 56px; }
+.pv__play { flex: none; }
+/* Keep the timeline and its bottom inset in place; the round button extends 6px on either side. */
+.pv__tabs > .pv__play + .pv__tab { margin-left: auto; }
 .pv__tab { height: 56px; padding: 0 28px; border-radius: 28px; display: flex; align-items: center; font-size: 24px; font-weight: 600; background: rgba(255,255,255,0.12);
     transition: transform 220ms var(--zoom); will-change: transform; }
 .pv__tab.is-focused { background: #f5f5f7; color: #1c1c1e; transform: scale(1.07); }
