@@ -25,30 +25,6 @@
 :root { --dim: rgba(255,255,255,0.80); --faint: rgba(255,255,255,0.62); }
 .bg { background: radial-gradient(120% 100% at 20% 0%, #2a3550 0%, #161c2b 48%, #0d1018 100%); }
 .bg.is-dark .bg__scrim { background: linear-gradient(180deg, rgba(10,13,20,0.55) 0%, rgba(10,13,20,0.72) 50%, rgba(10,13,20,0.86) 100%); }
-/* Home's left and top shade stays fixed behind the featured artwork,
-   even while the rows are scrolling. */
-.in-home .bg .bg__scrim {
-    background:
-        linear-gradient(90deg, rgba(6,7,11,0.92) 0%, rgba(6,7,11,0.70) 35%, rgba(6,7,11,0.15) 70%, rgba(6,7,11,0.05) 100%),
-        linear-gradient(180deg, rgba(6,7,11,0.35) 0%, rgba(6,7,11,0) 22%);
-}
-/* One continuous background for all Home content rows. The fade is attached
-   to the first row and moves with the existing .home transform, not focus.
-   Extend the solid fill beyond the last row so the screen never exposes
-   the featured image again at the bottom of the list. */
-.home > .rows { position: relative; z-index: 0; }
-.home > .rows::before {
-    content: ""; position: absolute; left: 0; right: 0; top: -240px; bottom: -1080px;
-    background: linear-gradient(180deg, rgba(6,7,11,0) 0, #06070b 240px, #06070b 100%);
-    pointer-events: none; z-index: -1;
-}
-.home > .rows.no-hero::before {
-    top: 0;
-    background: linear-gradient(180deg, rgba(6,7,11,0) 0, #06070b 170px, #06070b 100%);
-}
-.home > .rows:empty::before { display: none; }
-/* Keep hero text, controls and carousel dots above the fading edge. */
-.home > .hero { z-index: 1; }
 .sheet, .person { background: radial-gradient(120% 100% at 15% 0%, #33405c 0%, #1c2333 50%, #11141c 100%); }
 .detail { background: #10131b; }
 .srow { background: rgba(255,255,255,0.16); }
@@ -149,7 +125,7 @@
    Shadows and the light sheen change at once (drawn once into the card's own layer): only the scale
    and the slide move. The heavy work (programme info, spare cards, pictures, backdrop) waits until the
    move is over (TV.calm). */
-:root { --zoom: cubic-bezier(0.22, 1.18, 0.42, 1); --glide: cubic-bezier(0.25, 1, 0.5, 1); --art-focus-ring: inset 0 0 0 3px rgba(255,255,255,1); }
+:root { --zoom: cubic-bezier(0.22, 1.18, 0.42, 1); --glide: cubic-bezier(0.25, 1, 0.5, 1); --art-focus-ring: inset 0 0 0 3px rgba(255,255,255,0.90); }
 
 /* Big text without blurred text shadows (they would be drawn again whenever the text changes) */
 .lv__title, .lv__desc, .hero__title, .hero__desc, .osd__clock, .detail__title { text-shadow: none; }
