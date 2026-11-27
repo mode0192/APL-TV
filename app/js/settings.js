@@ -4,7 +4,7 @@
    - Playlists: yours (channels, movies, series counted, Xtream end date),
      add one from your phone (QR code) or with the remote, rename, guide
      address, refresh, delete.
-   - Playback, Display, TV guide, About.
+   - Android: separate category pages; Samsung and LG: original flat list.
    ============================================================ */
 (function (global) {
     "use strict";
@@ -50,8 +50,15 @@
     }
     function ownLibrary(s) { return s.type === "jellyfin" || s.type === "plex" || s.type === "stremio" || s.type === "free"; }
     function typeIcon(s) { return s.type === "m3u" ? "list" : ownLibrary(s) ? "film" : "link"; }
-    function mainPage() {
-        var rows = [{ section: T("Playlists") }];
+    // Preserve the flat order on Samsung and LG; collect the same row objects
+    // into semantic groups for Android without duplicating preference handlers.
+    function settingsRows() {
+        var rows = [{ section: T("Playlists") }], groups = {}, current = "playlists", cursor = 0;
+        function group(id) {
+            if (current) groups[current] = (groups[current] || []).concat(rows.slice(cursor).filter(function (r) { return !r.section; }));
+            current = id;
+            cursor = rows.length;
+        }
         D.sources().forEach(function (s) {
             rows.push({ label: s.name, value: fmtCount(s), acc: "chevron", icon: typeIcon(s),
                 desc: typeLabel(s) + (s.error ? "\n" + s.error : "") + (s.at ? "\n" + T("Updated {d}", { d: new Date(s.at).toLocaleString(TV.locale) }) : "") +
@@ -62,23 +69,29 @@
             run: function () { push(editPhonePage()); } });
         rows.push({ label: T("Add a Playlist"), acc: "chevron", icon: "plus", desc: T("Your M3U playlist, your Xtream account, a Stalker portal, or your own media server (Jellyfin, Emby, Plex)."), run: function () { push(addPage()); } });
         rows.push({ section: T("Playback") });
+        group("playback");
         rows.push(toggleRow(T("Automatic Preview"), "autoPreview", T("In Live TV, staying on a channel plays it behind the list. Off: a channel only plays when you press OK.")));
+        group("guideBehavior");
         rows.push(toggleRow(T("Keep the Channel in the Guide"), "guideKeep", T("In the TV Guide, the channel you were watching keeps playing behind it while you look at the others. OK changes the channel.")));
+        group("organization");
         rows.push(toggleRow(T("Sort the Categories"), "tidyCats", T("Your screen's language first, adult ones last. Off: the order of your playlist."), function () { D.rebuild(); }));
         rows.push(toggleRow(T("Tidy the Names"), "tidyNames", T("Country and quality tags (FR|, FHD, 4K…) taken out of the names. Off: the names of your playlist."), function () { D.rebuild(); }));
         rows.push(toggleRow(T("Group HD, FHD and 4K"), "mergeQuality", T("One line per channel, the best quality first. Hold OK on it to choose another."), function () { D.rebuild(); }));
         rows.push({ label: T("Channel Order"), value: TV.pref("chanOrder") === "az" ? T("A to Z") : T("Playlist Order"),
             desc: T("In Live TV, the TV Guide and your favorites. A to Z: by name. Playlist order: as your provider ordered them (and you, for your favorites and groups)."),
             run: function () { TV.setPref("chanOrder", TV.pref("chanOrder") === "az" ? "list" : "az"); D.rebuild(); redraw(); } });
+        group("audio");
         rows.push({ label: T("Audio Language"), value: langLabel(TV.pref("audioLang")), acc: "chevron", desc: T("The language movies and series start in, when the video has it."),
             run: function () { choose(T("Audio Language"), "audioLang", [["auto", T("Screen Language")], ["orig", T("Original Version")]].concat(langChoices())); } });
         rows.push({ label: T("Second Audio Language"), value: langLabel(TV.pref("audioLang2")), acc: "chevron", desc: T("Used when the first language is not in the video."),
             run: function () { choose(T("Second Audio Language"), "audioLang2", [["none", T("None")], ["orig", T("Original Version")]].concat(langChoices())); } });
+        group("subtitles");
         rows.push({ label: T("Subtitles"), value: langLabel(TV.pref("subLang"), true), acc: "chevron", desc: T("Automatic: subtitles in your language only when the sound is in another language."),
             run: function () { choose(T("Subtitles"), "subLang", [["auto", T("Automatic")], ["off", T("Off")]].concat(langChoices())); } });
         rows.push({ label: T("Second Subtitle Language"), value: langLabel(TV.pref("subLang2"), true), acc: "chevron", desc: T("Used when the first subtitle language is not in the video."),
             run: function () { choose(T("Second Subtitle Language"), "subLang2", [["off", T("None")]].concat(langChoices())); } });
         rows.push({ label: T("Subtitle Style"), acc: "chevron", icon: "cc", desc: T("Size, colour, background and position of the subtitles."), run: function () { push(subStylePage()); } });
+        group("playback");
         rows.push(toggleRow(T("Pick Up Where You Left Off"), "resumePrompt", T("When APL TV opens, it offers the movie or episode you were watching at the minute you stopped, or the last channel.")));
         rows.push(toggleRow(T("Autoplay Next Episode"), "autoNext", T("Off: near the end of an episode, the next one is only offered (with the series' picture, never a spoiler).")));
         rows.push(toggleRow(T("Pause Live TV (Timeshift)"), "timeshift", T("Pause a channel and go back in it (◀ ▶ 10 s): APL TV keeps it from the moment you pause, up to an hour. Play/Pause or the first button of the bar pauses, Stop goes back to live.")));
@@ -88,11 +101,13 @@
         rows.push({ label: T("Picture Size"), value: { fit: T("Fit to Screen"), fill: T("Fill the Screen"), auto: T("Original Shape") }[TV.pref("pictureMode")] || T("Fit to Screen"), acc: "chevron", icon: "aspect",
             desc: T("How movies, series and channels fill the screen. Also in the player, third button at the top right."),
             run: function () { choose(T("Picture Size"), "pictureMode", [["fit", T("Fit to Screen")], ["fill", T("Fill the Screen")], ["auto", T("Original Shape")]]); } });
+        group("audio");
         // Android's player can shift the sound against the picture (Samsung's and LG's can't: their own sound settings do it)
         if (TV.ANDROID && global.APLAndroid && global.APLAndroid.audioDelay) rows.push({ label: T("Sound Delay (AV Sync)"), value: delayLabel(+TV.pref("audioDelay") || 0), acc: "chevron",
             desc: T("When the sound and the picture don't match: later if you hear the words before the lips move, earlier if after. Applies at once, even while watching."),
             run: function () { choose(T("Sound Delay (AV Sync)"), "audioDelay", delaySteps().map(function (n) { return [n, delayLabel(n)]; })); } });
         rows.push({ section: T("Display") });
+        group("performance");
         // js/core.js TV.SMALL: Automatic follows the memory of the device; a change restarts APL TV
         var LIGHT = [["auto", T("Automatic")], ["on", T("On")], ["off", T("Off")]], ram = TV.RAM_MB ? (TV.RAM_MB / 1024).toFixed(1).replace(".", TV.lang === "en" ? "." : ",") + " " + T("GB") : "";
         if (TV.ANDROID) rows.push({ label: T("Light Mode"), acc: "chevron",
@@ -103,7 +118,9 @@
                 var was = TV.pref("lightMode");
                 choose(T("Light Mode"), "lightMode", LIGHT, function () { if (TV.pref("lightMode") !== was) setTimeout(function () { global.location.reload(); }, 300); });
             } });
+        group("display");
         rows.push(toggleRow(T("Sports Tab"), "sportsTab", T("The Sports tab in the top bar. Off: it goes away, and Sports loads nothing at all."), function () { TV.shell.retab(); }));
+        group("filters");
         rows.push({ label: T("Adult Content"), value: TV.pref("showAdult") ? T("Shown") : T("Hidden"), desc: T("Categories and channels for adults are hidden everywhere."),
             run: function () {
                 if (TV.pref("showAdult")) { TV.setPref("showAdult", false); D.rebuild(); redraw(); return; }
@@ -121,6 +138,7 @@
             run: function () { push(hiddenPage()); } });
         rows.push({ label: T("Hidden Channels"), value: String(D.hiddenChanList().length), acc: "chevron", icon: "eyeOff", desc: T("Channels you chose to hide. OK to see them and bring one back."),
             run: function () { push(hiddenChansPage()); } });
+        group("display");
         rows.push(toggleRow(T("Interface Sounds"), "sounds", T("The sounds of APL Launcher when you move and press OK.")));
         rows.push(toggleRow(T("Animations"), "motion", T("Off: everything appears at once."), applyMotion));
         if (TV.saver) {
@@ -142,6 +160,7 @@
                 });
             } });
         rows.push({ section: T("TV Guide") });
+        group("guide");
         rows.push(toggleRow(T("TV Guide"), "tvGuide", T("Off: no programmes are downloaded or shown. Lighter on a slow TV, where a large guide keeps the processor busy for minutes."),
             function () { if (TV.pref("tvGuide")) TV.epg.loadAll(true); else TV.epg.clear(); if (TV.SMALL && TV.shell && TV.shell.retab) TV.shell.retab(); }));
         if (TV.pref("tvGuide")) rows.push({ label: T("Update the TV Guide"), icon: "refresh", desc: T("Downloads the programmes of the next 24 hours again."), run: function () {
@@ -151,6 +170,7 @@
         if (TV.pref("tvGuide")) rows.push({ label: T("Your Guides"), value: (TV.pref("myGuides") || []).length ? String((TV.pref("myGuides") || []).length) : T("None"), acc: "chevron", icon: "plus",
             desc: T("Add the address of an XMLTV guide (.xml or .xml.gz): its programmes fill the channels your provider's guide misses. Matched by channel name."), run: function () { push(guidesPage()); } });
         rows.push({ section: T("Movie and Series Information") });
+        group("services");
         var src = TV.meta.keySource();
         rows.push({ label: T("TMDB Key"), value: src === "setup" ? T("From APL Launcher Setup") : (src ? "••••••••" : T("Not set")), acc: src === "setup" ? undefined : "chevron",
             desc: T("Plots, pictures, ratings, genres and More Like This come from TMDB. Get a free key at themoviedb.org › Settings › API, then type it here."),
@@ -183,12 +203,15 @@
                 TV.menu(T("Alexa Skill"), items);
             } });
         rows.push({ section: T("Updates") });
+        group("updates");
         rows.push(toggleRow(T("Automatic Updates"), "autoUpdate", T("APL TV checks GitHub every 6 hours and updates itself, then restarts when nothing is playing. Your playlists and settings stay.")));
         rows.push({ label: T("Check for Updates"), icon: "refresh", run: function () { if (TV.updater) TV.updater.check(true); } });
         if (TV.updater && TV.updater.fromBundle()) rows.push({ label: T("Back to the Installed Version"), value: TV.updater.installed(), acc: "chevron",
             desc: TV.TIZEN ? T("Runs the version installed with APL Launcher Setup again, until the next update.") : T("Runs the installed version again, until the next update."), run: function () { TV.updater.reset(); } });
         rows.push({ section: T("About") });
+        group("playlists");
         rows.push({ label: T("Refresh All Playlists"), icon: "refresh", run: function () { refreshAll(); } });
+        group("about");
         // js/crash.js: after a stop without warning, a report for the developer
         var CRASH = [["ask", T("Ask")], ["always", T("Always Send")], ["never", T("Never")]];
         rows.push({ label: T("Crash Reports"), acc: "chevron", value: { ask: T("Ask"), always: T("Always Send"), never: T("Never") }[TV.pref("crashReports")] || T("Ask"),
@@ -209,7 +232,55 @@
                     desc: T("Created by Knikt (Gero Corp.)") + "\n" + T("A player for your own playlists. APL TV comes with no channels.") });
         rows.push({ label: T("Credits"), desc: T("Film and series data and pictures: TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.") + "\n" + T("IMDb ratings: Stremio's Cinemeta. Subtitles: OpenSubtitles. TV guides: your provider, epg.pw and iptv-epg.org.") + "\n" +
             T("Sports: scores, match photos and broadcasters by ESPN, other sports by 365Scores, Ligue 1 and Ligue 2 channels by the LFP, stadium photos from Wikipedia (Wikimedia Commons, free licences), video summaries on YouTube from the official channels.") });
-        return { title: T("Settings"), icon: "gear", desc: T("Your playlists and how APL TV works."), rows: rows };
+        group(null);
+        return { rows: rows, groups: groups };
+    }
+
+    function settingsCategories() {
+        return [
+            { id: "playlists", title: T("Playlists"), icon: "list", desc: T("Add a Playlist") + " · " + T("Edit on Your Phone") + " · " + T("Refresh All Playlists") },
+            { id: "playback", title: T("Playback"), icon: "play", desc: T("Automatic Preview") + " · " + T("Autoplay Next Episode") + " · " + T("Live Stream Format") + " · " + T("Picture Size") },
+            { id: "audio", title: T("Audio & Subtitles"), icon: "speaker", desc: T("Audio Language") + " · " + T("Subtitles") + " · " + T("Subtitle Style") },
+            { id: "content", title: T("Content & Channels"), icon: "eyeOff", desc: T("Sort the Categories") + " · " + T("Channel Order") + " · " + T("Countries and Categories") + " · " + T("Hidden Titles") },
+            { id: "display", title: T("Display"), icon: "tv", desc: T("Language") + " · " + T("Interface Sounds") + " · " + T("Animations") + " · " + T("Sports Tab") },
+            { id: "guide", title: T("TV Guide"), icon: "calendar", desc: T("Keep the Channel in the Guide") + " · " + T("Update the TV Guide") + " · " + T("Your Guides") },
+            { id: "services", title: T("Services"), icon: "link", desc: T("TMDB Key") + " · " + T("Alexa Skill") },
+            { id: "system", title: T("System"), icon: "gear", desc: T("Light Mode") + " · " + T("Updates") + " · " + T("Crash Reports") + " · " + T("About") }
+        ];
+    }
+
+    function mainPage() {
+        var rows = TV.ANDROID ? settingsCategories().map(function (c) {
+            return { label: c.title, icon: c.icon, desc: c.desc, acc: "chevron",
+                run: function () { push(categoryPage(c.id)); } };
+        }) : settingsRows().rows;
+        return { settingsRoot: true, title: T("Settings"), icon: "gear",
+            desc: T("Your playlists and how APL TV works."), rows: rows };
+    }
+
+    function categoryPage(id) {
+        var c = settingsCategories().filter(function (entry) { return entry.id === id; })[0];
+        var g = settingsRows().groups, rows;
+        if (id === "audio") {
+            rows = [{ section: T("Audio") }].concat(g.audio, [{ section: T("Subtitles") }], g.subtitles);
+        } else if (id === "content") {
+            rows = [{ section: T("Organization") }].concat(g.organization, [{ section: T("Content Filters") }], g.filters);
+        } else if (id === "guide") {
+            rows = g.guide.slice(0, 1).concat(g.guideBehavior, g.guide.slice(1));
+        } else if (id === "system") {
+            rows = g.performance.concat([{ section: T("Updates") }], g.updates, [{ section: T("About") }], g.about);
+        } else {
+            rows = g[id];
+        }
+        return { categoryId: id, title: c.title, icon: c.icon, desc: c.desc, rows: rows,
+            rebuild: function () { return categoryPage(id); } };
+    }
+
+    // Setup shortcuts and account relinks return through the Playlists category.
+    function playlistStack() {
+        var stack = [mainPage()];
+        if (TV.ANDROID) stack.push(categoryPage("playlists"));
+        return stack;
     }
 
     /* ---------- languages, subtitles, hidden titles ---------- */
@@ -576,7 +647,7 @@
                 D.updateSource(againId, { token: sv.token, uris: sv.uris, serverId: sv.id, plexToken: token, base: "" });
                 var s = D.sources().filter(function (x) { return x.id === againId; })[0];
                 pages = [mainPage()];
-                loadWithProgress(s, function () { pages = [mainPage(), sourcePage(againId)]; redraw(); });
+                loadWithProgress(s, function () { pages = playlistStack().concat([sourcePage(againId)]); redraw(); });
                 return;
             }
             addAndLoad(src);
@@ -633,7 +704,7 @@
                             D.updateSource(againId, patch);
                             var s = D.sources().filter(function (x) { return x.id === againId; })[0];
                             pages = [mainPage()];
-                            loadWithProgress(s, function () { pages = [mainPage(), sourcePage(againId)]; redraw(); });
+                            loadWithProgress(s, function () { pages = playlistStack().concat([sourcePage(againId)]); redraw(); });
                             return;
                         }
                         patch.type = "stremio"; patch.name = "Stremio";
@@ -661,7 +732,7 @@
         state.innerHTML = "<i></i>" + esc(T("Adding the addon…"));
         TV.stremio.install(s, url).then(function (r) {
             addonsChanged(s, r.replaced ? T("“{name}” is set up", { name: r.name }) : T("“{name}” is added to your Stremio account", { name: r.name }));
-            pages = [mainPage(), sourcePage(s.id), addonsPage(s.id)];
+            pages = playlistStack().concat([sourcePage(s.id), addonsPage(s.id)]);
             redraw(0);
         }, function (e) { state.textContent = e.message; });
     }
@@ -823,7 +894,7 @@
     function addAndLoad(src) {
         var added = D.addSource(src);
         loadWithProgress(added, function (ok) {
-            if (!ok) { pages = [mainPage(), sourcePage(added.id)]; redraw(); return; }
+            if (!ok) { pages = playlistStack().concat([sourcePage(added.id)]); redraw(); return; }
             pages = [mainPage()];
             redraw();
             TV.toast(D.stillComing(added.id) ? T("“{name}” is ready. Its other movies and series keep coming in the background.", { name: added.name }) : T("“{name}” is ready", { name: added.name }), true);
@@ -949,15 +1020,18 @@
         var cur = pages.pop(); if (cur && cur.onLeave) cur.onLeave();
         if (!pages.length) pages = [mainPage()];
         // pages below are rebuilt (counts, names may have changed)
-        pages = pages.map(function (pg) { return pg.rebuild ? pg.rebuild() : pg; });
-        pages[0] = mainPage();
+        pages = pages.map(function (pg) {
+            var next = pg.settingsRoot ? mainPage() : pg.rebuild ? pg.rebuild() : pg;
+            next._index = pg._index;
+            return next;
+        });
         redraw(pages[pages.length - 1]._index || 0);
     }
     function replaceTop(p) { var idx = nav ? nav.index : 0; pages[pages.length - 1] = p; redraw(idx); }
     function redraw(index) {
         if (!root) build();
         var p = pages[pages.length - 1];
-        if (p.title === T("Settings")) { p = pages[pages.length - 1] = mainPage(); }
+        if (p.settingsRoot) { var rootIndex = p._index; p = pages[pages.length - 1] = mainPage(); p._index = rootIndex; }
         else if (p.rebuild && !p.custom) { var idx0 = p._index; p = pages[pages.length - 1] = p.rebuild(); p._index = idx0; }
         if (p.custom) { p.custom(); return; }
         if (!heroIcon.parentNode || !listWrap.parentNode) build();
@@ -978,7 +1052,14 @@
         nav = new TV.Nav({
             onFocus: function (i, t) {
                 var r = rows[i];
-                heroDesc.textContent = (r && r.desc) || p.desc || "";
+                var description = (r && r.desc) || p.desc || "";
+                if (TV.ANDROID && p.settingsRoot && r) {
+                    heroIcon.innerHTML = TV.icon(r.icon || "gear", 190);
+                    description = r.label + "\n\n" + description;
+                } else if (TV.ANDROID && p.categoryId) {
+                    description = p.title + "\n\n" + description;
+                }
+                heroDesc.textContent = description;
                 p._index = i;
                 var y = t.offsetTop - 300;
                 listEl.style.transform = "translateY(" + (-Math.max(0, y)) + "px)";
@@ -1014,7 +1095,7 @@
         ok: function () { if (nav) nav.ok(); },
         backHandled: function () { if (pages.length > 1) { pop(); return true; } return false; },
         openPage: function (name) {
-            pages = [mainPage(), addPage()];
+            pages = playlistStack().concat([addPage()]);
             if (name === "phone") pages.push(phonePage());
             if (name === "remote") pages.push(formPage({ type: "xtream" }));
             if (name === "media" || name === "plex" || name === "jellyfin" || name === "stremio") pages.push(mediaPage());
@@ -1025,7 +1106,7 @@
     };
 
     /* ---------- the first start: how APL TV shows your playlist ----------
-       Asked once (also for those who update). The three choices are also in Settings > Playback. Leaving the
+       Asked once (also for those who update). The three choices are in Android Settings > Content & Channels (Playback on Samsung and LG). Leaving the
        page (Back) or "Keep My Playlist As It Is": everything off, the playlist exactly as the provider made it. */
     TV.playlistSetup = function (done) {
         var opts = [

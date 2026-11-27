@@ -193,6 +193,12 @@ python tools/make-android.py    # Android: dist/apl-tv-vX.Y.Z-personal.apk (JDK 
 
 Layout: `app/` is the app itself, the same on every TV (ES5 web app); `app/js/core.js` tells the TVs apart. `app/service/service.js` is its helper (the phone page, compressed TV guides, IMDb ratings, providers without CORS): a Tizen web service on Samsung, a webOS JS service on LG (`webos/`), and `Helper.java` in the Android app (`android/`), where ExoPlayer plays under the page (`app/js/android.js`). Personal files are never in the repository: `app/js/keys.local.js`, the SF Pro fonts, the interface sounds and the signing keys.
 
+## Android TV settings
+
+On Android TV, Settings opens eight dedicated pages: **Playlists**, **Playback**, **Audio & Subtitles**, **Content & Channels**, **Display**, **TV Guide**, **Services**, and **System**. Press OK to open a category; Back returns to the category list at the same selection. Samsung and LG keep their previous settings layout.
+
+On Android, playlist sorting, naming and quality grouping are under Content & Channels; audio and subtitle preferences are under Audio & Subtitles; the TMDB key and Alexa are under Services; Light Mode, updates and reports are under System. The older settings paths below refer to the original layout on Samsung and LG where these differ.
+
 ## Add your playlist
 
 APL TV › Settings › Playlists › Add a Playlist › **From Your Phone**: scan the QR code with your phone (on the same Wi-Fi as the TV), type or paste your M3U link, your Xtream server, username and password, your Stalker portal and MAC address, or your Jellyfin or Emby server, and tap Send to the screen. For Plex, choose **Your Media Server** › Plex: a code appears on the TV, type it on plex.tv/link. Several playlists can be added. An M3U link that is really an Xtream one (`get.php?username=…`) is read as Xtream, with covers, plots and the TV guide.

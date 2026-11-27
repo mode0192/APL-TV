@@ -528,6 +528,13 @@ window.TV_LANG_IT = {
     "1 series": "1 serie",
     "Empty": "Vuota",
     "On": "Attivo",
+    /* Android settings categories */
+    "Audio & Subtitles": "Audio e sottotitoli",
+    "Content & Channels": "Contenuti e canali",
+    "Services": "Servizi",
+    "System": "Sistema",
+    "Organization": "Organizzazione",
+    "Content Filters": "Filtri dei contenuti",
     "Playlists": "Playlist",
     "Xtream account": "Account Xtream",
     "M3U playlist": "Playlist M3U",
