@@ -179,7 +179,7 @@
             document.body.classList.remove("in-guide");
             if (!TV.osd.isOpen() && !TV.multiview.isOpen()) { TV.player.stop(); playingId = null; }
         },
-        enter: function () { zone = "grid"; markFocus(); schedulePreview(); },
+        enter: function (from) { zone = from === "down" ? "cat" : "grid"; markFocus(); schedulePreview(); },
         blur: function () { markFocus(); },
         key: function (code) {
             var K = TV.KEY;

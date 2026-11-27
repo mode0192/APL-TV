@@ -3012,7 +3012,9 @@
             if (TV.epg.loadAll) TV.epg.loadAll();
         },
         hide: function () { visible = false; tick(); document.body.classList.remove("in-rows"); document.body.classList.remove("in-sports"); },
-        enter: function () {
+        enter: function (from) {
+            if (from === "down") zone = -1;
+            else if (from === "ok") zone = strips.length ? 0 : -1;
             if (zone >= strips.length) zone = strips.length - 1;
             paint(true);
             if (!fav()) openSetup();                     // the first time: your favourites
