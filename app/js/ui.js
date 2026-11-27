@@ -651,6 +651,13 @@
             onSelect: function (i) { close(); if (items[i].run) items[i].run(); },
             onBack: function () { close(); if (o && o.onCancel) o.onCancel(); }
         });
+        // A popup is a single vertical list. No geometric search through every
+        // off-screen tile is needed on each repeated arrow press.
+        nav.neighbour = function (dir) {
+            if (this.index < 0 || (dir !== "up" && dir !== "down")) return -1;
+            var i = this.index + (dir === "down" ? 1 : -1);
+            return i >= 0 && i < this.tiles.length ? i : -1;
+        };
         function close() { root.classList.remove("is-open"); TV.popNav(nav); }
         root.classList.add("is-open");
         TV.pushNav(nav);

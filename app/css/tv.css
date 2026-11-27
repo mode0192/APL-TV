@@ -534,8 +534,9 @@ body.is-preview { cursor: default; }
 .menu__item svg { flex: none; opacity: 0.9; }
 .menu__check { color: var(--blue); }
 /* A long menu scrolls inside the panel (never past the screen's edges): about 10 lines, then a half line */
-.menu__list { position: relative; max-height: 852px; overflow: hidden; margin: 0 -14px; padding: 6px 14px; scroll-behavior: smooth; }
-.reduce-motion .menu__list { scroll-behavior: auto; }
+/* The focused menu row must stay visible during fast remote-key repeats.
+   Native smooth scrolling can be interrupted by the next scrollTop update. */
+.menu__list { position: relative; max-height: 852px; overflow: hidden; margin: 0 -14px; padding: 6px 14px; scroll-behavior: auto; }
 .menu__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .alert { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 45; display: flex; align-items: center; justify-content: center; background: rgba(8, 9, 12, 0.9); opacity: 0; pointer-events: none; transition: opacity 220ms ease; }
