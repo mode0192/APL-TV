@@ -940,7 +940,7 @@ window.TV_LANG_PL = {
     "Original Shape": "Oryginalne proporcje",
     "The shape the video asks for: for old 4:3 channels that look squeezed": "Proporcje zgodne z wideo: dla starych kanałów 4:3, które wyglądają na ściśnięte",
     "Picture Size": "Rozmiar obrazu",
-    "How movies, series and channels fill the screen. Also in the player, third button at the top right.": "Jak filmy, seriale i kanały wypełniają ekran. Także w odtwarzaczu: trzeci przycisk w prawym górnym rogu.",
+    "Default picture size for new playback. Changes in the player apply only to the current video.": "Domyślny rozmiar obrazu dla nowego odtwarzania. Zmiany w odtwarzaczu dotyczą tylko bieżącego filmu.",
     "Default Order": "Kolejność domyślna",
     "Recently Added": "Ostatnio dodane",
     "A to Z": "Od A do Z",

@@ -917,7 +917,7 @@ window.TV_LANG_FR = {
     "Original Shape": "Format d'origine",
     "The shape the video asks for: for old 4:3 channels that look squeezed": "Le format que demande la vidéo : pour les vieilles chaînes en 4:3 qui paraissent écrasées",
     "Picture Size": "Format de l'image",
-    "How movies, series and channels fill the screen. Also in the player, third button at the top right.": "Comment les films, séries et chaînes remplissent l'écran. Aussi dans le lecteur, troisième bouton en haut à droite.",
+    "Default picture size for new playback. Changes in the player apply only to the current video.": "Format d’image par défaut pour toute nouvelle lecture. Les changements dans le lecteur ne s’appliquent qu’à la vidéo en cours.",
     "Default Order": "Ordre par défaut",
     "Recently Added": "Ajoutés récemment",
     "A to Z": "De A à Z",

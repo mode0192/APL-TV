@@ -607,7 +607,7 @@
         if (items.length < 2) items.unshift({ label: T("Waiting for the picture…"), run: function () {} });
         return items;
     }
-    /* The same picture sizes as Settings > Playback. */
+    /* The same sizes as Settings > Playback, applied to this playback only. */
     function pictureItems() {
         var cur = TV.player.pictureMode();
         return TV.player.pictureOptions().map(function (m) {
