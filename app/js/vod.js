@@ -1,6 +1,6 @@
 /* ============================================================
    vod.js: Movies and Series.
-   A row at the top (Categories, Sort, New, Top Rated, My List),
+   A row at the top (Categories, New, Top Rated, My List, Sort),
    the covers below in 7 columns, with
    the IMDb rating on each cover as soon as it is known. OK opens the
    title's page, OK held adds it to My List.
@@ -58,10 +58,11 @@
         function exists(id) { var c; return !inList(id) || (automaticGroups() && String(id).indexOf("g:") === 0) || id === "all" || !!((c = catIn(id)) && c.name && !c.off); }
         function buildChips() {
             var sort = sortNow(), sortName = sort === "default" ? T("Sort") : SORTS.filter(function (s) { return s[0] === sort; })[0][1];
-            chips = [{ id: "sort", name: sortName }, { id: "recent", name: T("New") }, { id: "top", name: T("Top Rated") }, { id: "mylist", name: T("My List") }];
+            chips = [{ id: "recent", name: T("New") }, { id: "top", name: T("Top Rated") }, { id: "mylist", name: T("My List") }];
             if (D.recentlyWatched(key).length) chips.push({ id: "watched", name: T("Recently Watched") });
             var cur = categorySelection(TV.pref(key + "Cat")), here = inList(cur) ? nameOf(cur) : "";
             chips.unshift({ id: "genres", name: here || (automaticGroups() && genreList && genreList.length ? T("Genres") : T("Categories")) });
+            chips.push({ id: "sort", name: sortName });
             if (automaticGroups() && !genreList) TV.meta.genres(kind === "movies" ? "movie" : "tv").then(function (l) { genreList = l; if (visible && automaticGroups() && D.catalog() && D.sources().length) { var keep = chips[chipIndex] && chips[chipIndex].id; buildChips(); selectChip(keep); paintChips(); } });
             chipStrip.innerHTML = "";
             chipEls = chips.map(function (c) {
