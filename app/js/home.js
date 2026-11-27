@@ -27,8 +27,6 @@
     }
 
     function empty() {
-        document.body.classList.remove("home-browsing");
-        document.body.classList.remove("home-no-hero");
         page.innerHTML = "";
         var e = el("div", "empty");
         e.style.top = "300px";
@@ -248,6 +246,7 @@
         featured = pickFeatured();
         if (featured.length && !had) zone = -1;
         heroIndex = Math.min(heroIndex, Math.max(0, featured.length - 1));
+        rowsEl.classList.toggle("no-hero", !featured.length);
         if (featured.length) { heroEl.style.display = ""; rowsEl.style.paddingTop = "0"; drawHero(featured[heroIndex]); }
         else { heroEl.style.display = "none"; rowsEl.style.paddingTop = "170px"; heroNav = null; }
         buildRows();
@@ -258,15 +257,14 @@
 
     function scrollTo() {
         var inRows = zone >= 0 && !!strips[zone];
-        document.body.classList.toggle("home-browsing", visible && inRows);
-        document.body.classList.toggle("home-no-hero", visible && inRows && !featured.length);
         page.classList.toggle("is-rows", inRows && featured.length > 0);
         /* The top bar hides only while you are in the rows: with the focus on the tabs it stays (#37, #36: a Home with no
            featured title yet, a big catalog still loading, kept the rows' zone and hid the bar over the tabs) */
         // and with no featured title, the first row stays under the bar (the start lands there)
         document.body.classList.toggle("in-rows", inRows && visible && !!TV.shell && TV.shell.focusOn() === "view" && (featured.length > 0 || zone > 0));
         if (!inRows) { page.style.transform = "translateY(0)"; return; }
-        var top = strips[zone].root.offsetTop;
+        // Rows now have their own containing block for the scrolling background.
+        var top = rowsEl.offsetTop + strips[zone].root.offsetTop;
         page.style.transform = "translateY(" + Math.min(0, -(top - (featured.length ? 360 : 170))) + "px)";
     }
     function paint(active) {
@@ -302,8 +300,6 @@
             visible = false; clearInterval(heroTimer); TV.meta.clearQueue();
             document.body.classList.remove("in-rows");
             document.body.classList.remove("in-home");
-            document.body.classList.remove("home-browsing");
-            document.body.classList.remove("home-no-hero");
         },
         enter: function () { paint(true); },
         blur: function () { if (featured.length) zone = -1; paint(false); },
