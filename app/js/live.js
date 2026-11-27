@@ -47,14 +47,28 @@
         var cat = D.catalog(), adult = TV.pref("showAdult");
         var list = [
             { id: "fav", name: T("Favorites"), count: D.favIds().length },
-            { id: "recent", name: T("Recent"), count: (TV.load("recent", []) || []).length },
-            { id: "all", name: T("All Channels"), count: 0 }
+            { id: "recent", name: T("Recent"), count: (TV.load("recent", []) || []).length }
         ];
         D.chanGroups().forEach(function (g) { list.push({ id: "grp:" + g.id, name: g.name, count: g.ids.length, mine: true }); });   // your own groups
-        (cat ? cat.live.cats : []).forEach(function (c) { if ((adult || !c.adult) && !c.off) { list.push(c); list[2].count += c.count; } });
+        (cat ? cat.live.cats : []).forEach(function (c) { if ((adult || !c.adult) && !c.off) { list.push(c); } });
         // first: every category in a list (a big account has hundreds: too many to scroll through here)
         list.unshift({ id: "pick", name: T("Categories"), count: 0 });
         return list;
+    }
+    // There is no aggregate All Channels selection in Live TV anymore.
+    // Prefer the first visible provider category, then a personal group, then Favorites.
+    function firstCategoryIndex() {
+        for (var i = 3; i < cats.length; i++) if (!cats[i].mine) return i;
+        return cats.length > 3 ? 3 : 1;
+    }
+    function openLiveCategoryPicker(onPick) {
+        var cur = TV.pref("liveCat");
+        var groups = cats.filter(function (c) { return c.mine; });
+        if (cats.length <= 3) {
+            TV.toast(T("No channels here."));
+            return;
+        }
+        pickCategory(cur, onPick, groups);
     }
     /* Every category of your channels in a vertical list, by country or region when there are many.
        Used by Live TV (its first chip), the Guide, and Movies and Series (kindKey "movies" or "series", after their
@@ -420,8 +434,8 @@
             buildChips();
             var want = TV.pref("liveCat");
             if (want === "fav" && !D.favIds().length) want = null;
-            catIndex = D.favIds().length ? 1 : Math.min(4, cats.length - 1);   // after Categories: Favorites, or your first category
-            for (var i = 0; i < cats.length; i++) if (cats[i].id === want) { catIndex = i; break; }
+            catIndex = want === "all" ? firstCategoryIndex() : (D.favIds().length ? 1 : firstCategoryIndex());
+            for (var i = 1; i < cats.length; i++) if (cats[i].id === want) { catIndex = i; break; }
             zone = "cards";
             paintChips();
             loadCategory(TV.pref("lastChannel"));
@@ -463,12 +477,12 @@
         },
         ok: function () {
             if (zone === "chips" && cats[catIndex] && cats[catIndex].id === "pick") {
-                var cur = TV.pref("liveCat");
-                pickCategory(cur, function (c) {
+                clearTimeout(chipTimer);
+                openLiveCategoryPicker(function (c) {
                     for (var i = 0; i < cats.length; i++) if (cats[i].id === c.id) { catIndex = i; break; }
                     loadCategory();
                     zone = cards.items.length ? "cards" : "chips"; cards.setActive(zone === "cards"); paintChips();
-                }, cats.filter(function (x) { return x.id === "fav" || x.id === "recent" || x.id === "all" || x.mine; }));
+                });
                 return;
             }
             if (zone === "chips") { clearTimeout(chipTimer); loadCategory(); if (cards.items.length) { zone = "cards"; cards.setActive(true); paintChips(); } return; }
@@ -496,17 +510,13 @@
                 if (infoFor === cards.current()) showInfo(cards.current());
             }, 500);
         },
-        /* Back (#47, as in TiviMate): deep in a list, to its first channel; there, to All Channels; then out as before */
+        /* Back: deep in a list, to its first channel; there, back to navigation. */
         backHandled: function () {
-            if (zone === "chips") { zone = "cards"; cards.setActive(true); paintChips(); return true; }
-            if (cards.items.length && cards.index > 0) { cards.focus(0); TV.sound.tick(); return true; }
-            var all = -1;
-            for (var i = 0; i < cats.length; i++) if (cats[i].id === "all") { all = i; break; }
-            if (all >= 0 && catIndex !== all) {
-                catIndex = all; clearTimeout(chipTimer); paintChips(); loadCategory();
-                zone = cards.items.length ? "cards" : "chips"; cards.setActive(zone === "cards"); paintChips(); TV.sound.tick();
-                return true;
+            if (zone === "chips") {
+                if (!cards.items.length) return false;
+                zone = "cards"; cards.setActive(true); paintChips(); return true;
             }
+            if (cards.items.length && cards.index > 0) { cards.focus(0); TV.sound.tick(); return true; }
             return false;
         },
         playChannel: function (ch) { fullScreen(ch); }
