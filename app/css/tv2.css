@@ -22,9 +22,14 @@
 .is-pressed { transform: scale(0.95) !important; transition-duration: 80ms !important; }
 
 /* ---------- 2. brighter ---------- */
-:root { --dim: rgba(255,255,255,0.80); --faint: rgba(255,255,255,0.62); }
-.bg { background: radial-gradient(120% 100% at 20% 0%, #2a3550 0%, #161c2b 48%, #0d1018 100%); }
-.bg.is-dark .bg__scrim { background: linear-gradient(180deg, rgba(10,13,20,0.55) 0%, rgba(10,13,20,0.72) 50%, rgba(10,13,20,0.86) 100%); }
+:root {
+    --dim: rgba(255,255,255,0.80); --faint: rgba(255,255,255,0.62);
+    /* Share the Movies background with Home's opaque content surface. */
+    --browse-backdrop: radial-gradient(120% 100% at 20% 0%, #2a3550 0%, #161c2b 48%, #0d1018 100%);
+    --browse-scrim: linear-gradient(180deg, rgba(10,13,20,0.55) 0%, rgba(10,13,20,0.72) 50%, rgba(10,13,20,0.86) 100%);
+}
+.bg { background: var(--browse-backdrop); }
+.bg.is-dark .bg__scrim { background: var(--browse-scrim); }
 /* Home's left and top shade stays fixed behind the featured artwork,
    even while the rows are scrolling. */
 .in-home .bg .bg__scrim {
@@ -32,21 +37,47 @@
         linear-gradient(90deg, rgba(6,7,11,0.92) 0%, rgba(6,7,11,0.70) 35%, rgba(6,7,11,0.15) 70%, rgba(6,7,11,0.05) 100%),
         linear-gradient(180deg, rgba(6,7,11,0.35) 0%, rgba(6,7,11,0) 22%);
 }
-/* One continuous background for all Home content rows. The fade is attached
-   to the first row and moves with the existing .home transform, not focus.
-   Extend the solid fill beyond the last row so the screen never exposes
-   the featured image again at the bottom of the list. */
-.home > .rows { position: relative; z-index: 0; }
-.home > .rows::before {
-    content: ""; position: absolute; left: 0; right: 0; top: -240px; bottom: -1080px;
-    background: linear-gradient(180deg, rgba(6,7,11,0) 0, #06070b 240px, #06070b 100%);
+/* The background moves with Home's rows. A 480px eased fade reaches full
+   opacity at the first row; the opaque surface continues beyond the last.
+   Only the bounded decorative fade is masked, never the scrolling content. */
+.home > .rows {
+    --home-fade-height: 480px;
+    --home-surface-top: 0px;
+    --home-surface-y: -780px;
+    position: relative; z-index: 0;
+}
+.home > .rows::before,
+.home > .rows::after {
+    content: ""; position: absolute; left: 0; right: 0;
+    background-color: #0a0d15; /* Movies' composited color at the bottom edge. */
+    background-image: var(--browse-scrim), var(--browse-backdrop);
+    background-size: 1920px 1080px; background-repeat: no-repeat;
     pointer-events: none; z-index: -1;
 }
-.home > .rows.no-hero::before {
-    top: 0;
-    background: linear-gradient(180deg, rgba(6,7,11,0) 0, #06070b 170px, #06070b 100%);
+.home > .rows::before {
+    top: var(--home-surface-top); bottom: -1080px;
+    background-position: 0 var(--home-surface-y);
 }
-.home > .rows:empty::before { display: none; }
+.home > .rows::after {
+    top: calc(var(--home-surface-top) - var(--home-fade-height));
+    height: var(--home-fade-height);
+    background-position: 0 calc(var(--home-surface-y) + var(--home-fade-height));
+    --home-fade-mask: linear-gradient(180deg,
+        rgba(0,0,0,0) 0%, rgba(0,0,0,0.028) 10%, rgba(0,0,0,0.104) 20%,
+        rgba(0,0,0,0.216) 30%, rgba(0,0,0,0.352) 40%, rgba(0,0,0,0.5) 50%,
+        rgba(0,0,0,0.648) 60%, rgba(0,0,0,0.784) 70%, rgba(0,0,0,0.896) 80%,
+        rgba(0,0,0,0.972) 90%, #000 100%);
+    -webkit-mask-image: var(--home-fade-mask);
+    mask-image: var(--home-fade-mask);
+}
+/* Align both background pieces with the 780px hero or the 170px top gutter,
+   so their shared Movies gradients meet without a color seam. */
+.home > .rows.no-hero {
+    --home-surface-top: 170px;
+    --home-surface-y: -170px;
+}
+.home > .rows:empty::before,
+.home > .rows:empty::after { display: none; }
 /* Keep hero text, controls and carousel dots above the fading edge. */
 .home > .hero { z-index: 1; }
 .sheet, .person { background: radial-gradient(120% 100% at 15% 0%, #33405c 0%, #1c2333 50%, #11141c 100%); }
