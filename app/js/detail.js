@@ -202,7 +202,7 @@
         inner.innerHTML = "";
 
         // ---- the first screen: everything one under the other, anchored at the bottom ----
-        mainEl = el("div", "detail__main");
+        mainEl = el("div", "detail__main" + (it.kind === "movie" ? " detail__main--movie" : ""));
         var title = el("div", "detail__title", esc(m.title || it.title || it.name));
         mainEl.appendChild(title);
         if (m.logo) { var im = el("img", "detail__logo"); im.onload = function () { if (title.parentNode) title.parentNode.replaceChild(im, title); }; im.src = m.logo; }
@@ -261,11 +261,14 @@
             TV.toast(on ? T("Added to My List") : T("Removed from My List"));
             draw();
         });
-        mainEl.appendChild(btnsEl);
+        // On movies the actions are the last row, aligned with the screen's bottom inset.
+        // Series keep the existing order and the preview of their episode rows.
+        if (it.kind !== "movie") mainEl.appendChild(btnsEl);
         var people = [];
         if (m.director && m.director.length) people.push("<b>" + esc(it.kind === "series" ? T("Created by") : T("Director")) + "</b>  " + esc(m.director.join(", ")));
         if (m.cast && m.cast.length) people.push("<b>" + esc(T("Cast")) + "</b>  " + esc(m.cast.slice(0, 6).map(function (c) { return typeof c === "string" ? c : c.name; }).join(", ")));
         if (people.length) mainEl.appendChild(el("div", "detail__people", people.join("<br>")));
+        if (it.kind === "movie") mainEl.appendChild(btnsEl);
         inner.appendChild(mainEl);
         btnNav = new TV.Nav({ onSelect: function (i) { acts[i](); } });
         btnNav.setTiles(btns, Math.min(keepBtn, btns.length - 1));
