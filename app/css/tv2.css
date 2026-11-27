@@ -46,11 +46,11 @@
         linear-gradient(90deg, rgba(var(--browse-shade-rgb),0.92) 0%, rgba(var(--browse-shade-rgb),0.70) 35%, rgba(var(--browse-shade-rgb),0.15) 70%, rgba(var(--browse-shade-rgb),0.05) 100%),
         linear-gradient(180deg, rgba(var(--browse-shade-rgb),0.35) 0%, rgba(var(--browse-shade-rgb),0) 22%);
 }
-/* The background moves with Home's rows. A 480px eased fade reaches full
+/* The background moves with Home's rows. A 360px eased fade reaches full
    opacity at the first row; the opaque surface continues beyond the last.
    Only the bounded decorative fade is masked, never the scrolling content. */
 .home > .rows {
-    --home-fade-height: 480px;
+    --home-fade-height: 360px;
     --home-surface-top: 0px;
     --home-surface-y: -780px;
     position: relative; z-index: 0;
