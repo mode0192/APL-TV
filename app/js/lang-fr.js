@@ -631,6 +631,8 @@ window.TV_LANG_FR = {
     "Nothing here yet: hold OK on a title to add it to My List.": "Rien pour l'instant : maintiens OK sur un titre pour l'ajouter à Ma liste.",
     "Nothing here.": "Rien ici.",
     "No playlist yet": "Pas encore de playlist",
+    "No guide": "Pas de guide",
+    "Turn it on in Settings.": "Active-le dans les réglages.",
     "Add one in Settings.": "Ajoutes-en une dans Réglages.",
     /* Title page, player, subtitles, smart categories, hidden titles */
     "Up Next": "À suivre",

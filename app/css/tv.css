@@ -121,6 +121,10 @@ body.is-preview { cursor: default; }
 .empty__title { font-size: 46px; font-weight: 700; margin-bottom: 16px; }
 .empty__text { font-size: 28px; color: var(--dim); line-height: 1.4; max-width: 1000px; margin: 0 auto 40px; white-space: pre-line; }
 .empty .btn { margin: 0 12px; }
+/* Live TV and Guide use the same empty-state typography and placement as VOD. */
+.view--live > .empty, .view--guide > .empty { display: none; top: 426px; }
+.view--live.has-empty-state > :not(.empty), .view--guide.has-empty-state > :not(.empty) { display: none; }
+.view--live.has-empty-state > .empty, .view--guide.has-empty-state > .empty { display: block; }
 
 /* ===================== BUTTONS, CHIPS ===================== */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 14px; height: 76px; padding: 0 40px; border-radius: 38px; font-size: 28px; font-weight: 600; color: #fff;
