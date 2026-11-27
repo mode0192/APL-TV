@@ -166,25 +166,29 @@
     content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0;
     border-radius: inherit; box-shadow: var(--art-focus-ring); pointer-events: none; z-index: 4;
 }
-/* Focus-only depth: subtle edge light and a soft top sheen, restricted to
-   the upper half of the artwork. The existing focus ring stays separate. */
-.card.is-focused .card__art::after,
-.lcard.is-focused .lcard__art::after,
-.ep.is-focused .ep__art::after,
-.pcard.is-focused .pcard__photo::after {
+/* Everyday artwork depth: a quiet rim around unfocused cards with
+   a little light at the top and upper sides. Focus uses its own ring. */
+.card.is-focused .card__art::after { opacity: 1; }
+.lcard.is-focused .lcard__art::after { opacity: 1; }
+.card:not(.is-focused) .card__art::after,
+.lcard:not(.is-focused) .lcard__art::after,
+.ep:not(.is-focused) .ep__art::after,
+.pcard:not(.is-focused) .pcard__photo::after {
     content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0;
     border-radius: inherit; pointer-events: none; opacity: 1; z-index: 3;
+    box-shadow: inset 0 0 0 2px rgba(255,255,255,0.14);
     background:
-        linear-gradient(180deg, rgba(255,255,255,0.12) 0, rgba(255,255,255,0.035) 5px, rgba(255,255,255,0) 14px) top / 100% 50% no-repeat,
-        radial-gradient(ellipse 12px 100% at left top, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.035) 55%, rgba(255,255,255,0) 100%) left top / 100% 50% no-repeat,
-        radial-gradient(ellipse 12px 100% at right top, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.035) 55%, rgba(255,255,255,0) 100%) right top / 100% 50% no-repeat,
-        linear-gradient(180deg, rgba(255,255,255,0.09) 0%, rgba(255,255,255,0.035) 36%, rgba(255,255,255,0) 100%) top / 100% 50% no-repeat;
+        linear-gradient(180deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0) 100%) top / 100% 50% no-repeat,
+        radial-gradient(ellipse 8px 100% at left top, rgba(255,255,255,0.07), rgba(255,255,255,0) 100%) left top / 100% 50% no-repeat,
+        radial-gradient(ellipse 8px 100% at right top, rgba(255,255,255,0.07), rgba(255,255,255,0) 100%) right top / 100% 50% no-repeat;
 }
-/* The plain appearance option suppresses the decorative lighting, not focus. */
-.reduce-glass .card.is-focused .card__art::after,
-.reduce-glass .lcard.is-focused .lcard__art::after,
-.reduce-glass .ep.is-focused .ep__art::after,
-.reduce-glass .pcard.is-focused .pcard__photo::after { display: none; }
+/* Keep the understated rim in plain mode, but omit the decorative sheen. */
+.reduce-glass .card:not(.is-focused) .card__art::after,
+.reduce-glass .lcard:not(.is-focused) .lcard__art::after,
+.reduce-glass .ep:not(.is-focused) .ep__art::after,
+.reduce-glass .pcard:not(.is-focused) .pcard__photo::after {
+    display: block; background: none;
+}
 .btn.is-focused, .chip.is-focused { box-shadow: 0 16px 30px -10px rgba(0,0,0,0.55); }
 .crow.is-focused, .lrow.is-focused, .srow.is-focused, .tab.is-focused { box-shadow: 0 16px 30px -12px rgba(0,0,0,0.5); }
 
