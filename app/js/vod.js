@@ -211,7 +211,7 @@
                 coverStale = false;
                 TV.bg("", "dark");
             },
-            hide: function () { visible = false; TV.meta.clearQueue(); TV.$("bg").classList.remove("is-dark"); },
+            hide: function () { visible = false; grid.stopSpare(); TV.meta.clearQueue(); TV.$("bg").classList.remove("is-dark"); },
             enter: function (from) { selectChip(catId); zone = from !== "down" && grid.items.length ? "grid" : "chips"; paintChips(); grid.setActive(zone === "grid"); },
             blur: function () { grid.setActive(false); paintChips(); },
             key: function (code) {

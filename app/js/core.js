@@ -169,13 +169,16 @@
                 var w = image.naturalWidth || image.width, h = image.naturalHeight || image.height;
                 if (w < (opts.minWidth || 60) || h < (opts.minHeight || 60) || !w || !h ||
                     (opts.minAspect && w / h < opts.minAspect)) { fail(); return; }
-                try {
+                // Cards can hand the loaded image to the browser for painting.
+                // Detail/backdrop transitions still wait for explicit decoding by default.
+                if (opts.decode !== false) try {
                     var decoded = image.decode && image.decode();
                     if (decoded && decoded.then) { decoded.then(ready, ready); return; }
                 } catch (e) {}
                 ready();
             };
             image.onerror = fail;
+            if (opts.decode === false && "decoding" in image) image.decoding = "async";
             timer = setTimeout(fail, opts.timeout || 12000);
             try { image.src = url; } catch (e) { fail(); }
         }

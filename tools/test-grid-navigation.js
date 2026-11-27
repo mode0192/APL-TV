@@ -19,7 +19,7 @@ class Node {
 let ticks = 0;
 const TV = { $: () => null, hhmm: () => "", el: () => new Node(), t: s => s, clamp: (n,a,b) => Math.min(b,Math.max(a,n)),
     uncalm() {}, calm() {}, lift() {}, sound: { tick: () => ticks++ } };
-vm.runInNewContext(fs.readFileSync(path.join(__dirname,"../app/js/ui.js"),"utf8"), {window:{TV,navigator:{},addEventListener() {}},setInterval() {}});
+vm.runInNewContext(fs.readFileSync(path.join(__dirname,"../app/js/ui.js"),"utf8"), {window:{TV,navigator:{},addEventListener() {}},setInterval() {},requestAnimationFrame() { return 1; },cancelAnimationFrame() {}});
 function grid(n, wrapRows = true, cols = 7) {
     const changes = [], g = new TV.Grid({ clip: new Node(), cols, wrapRows, cw:256, ch:444, viewH:820,
         make: () => new Node(), onFocus: i => changes.push(i) });

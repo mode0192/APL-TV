@@ -320,6 +320,27 @@
         this.focus(i); TV.sound.tick();
         return true;
     };
+    // Search result updates retain loaded cards for titles still present.
+    // Build only the new first screen and release cards no longer in the result.
+    Strip.prototype.replaceSearchItems = function (items) {
+        var old = this.cards, next = [], used = [], n = Math.min(items.length, 9);
+        this.items = items.slice(); this.index = 0; this.scroll = 0;
+        for (var i = 0; i < n; i++) {
+            var at = -1;
+            for (var j = 0; j < old.length; j++) if (!used[j] && old[j]._item === items[i]) { at = j; break; }
+            var c = at < 0 ? this.make(items[i], i) : old[at];
+            if (at >= 0) { used[at] = true; if (c._refresh) c._refresh(); }
+            c.classList.remove("is-focused");
+            next.push(c); this.strip.appendChild(c);
+        }
+        for (var k = 0; k < old.length; k++) if (!used[k]) { disposeCard(old[k]); this.strip.removeChild(old[k]); }
+        this.cards = next; this.strip.style.transform = "translateX(0px)";
+        this.lazy();
+    };
+    Strip.prototype.dispose = function () {
+        this.cards.forEach(disposeCard);
+        this.cards = []; this.strip.innerHTML = "";
+    };
     Strip.prototype.current = function () { return this.items[this.index]; };
     TV.Strip = Strip;
 
@@ -335,11 +356,23 @@
         this.make = opts.make;
         this.onFocus = opts.onFocus || function () {};
         this.items = []; this.index = 0; this.scroll = 0; this.active = false; this.cards = {}; this.marked = -1; this.spare = null;
-        this.viewH = opts.viewH || 840;
+        this.viewH = opts.viewH || 840; this.lastRow = null;
     }
+    Grid.prototype.stopSpare = function () {
+        if (this.spare !== null) cancelAnimationFrame(this.spare);
+        this.spare = null; this.gen = (this.gen || 0) + 1;
+    };
+    Grid.prototype.removeCard = function (i) {
+        var c = this.cards[i];
+        if (!c) return;
+        disposeCard(c); this.inner.removeChild(c); delete this.cards[i];
+        if (+i === this.marked) this.marked = -1;
+    };
     Grid.prototype.set = function (items, index) {
         this.items = items || []; this.index = TV.clamp(index || 0, 0, Math.max(0, this.items.length - 1));
-        this.scroll = 0; this.inner.innerHTML = ""; this.cards = {}; this.marked = -1;     // as VList and HList do (#4)
+        this.stopSpare();
+        for (var k in this.cards) this.removeCard(k);
+        this.scroll = 0; this.lastRow = null; this.inner.innerHTML = ""; this.cards = {}; this.marked = -1;
         this.inner.style.height = Math.ceil(this.items.length / this.cols) * this.ch + "px";
         this.draw();
     };
@@ -348,32 +381,43 @@
         if (y - this.scroll > this.viewH - this.ch * 1.1) this.scroll = y - this.viewH + this.ch * 1.1;
         if (y - this.scroll < 0) this.scroll = y;
         this.scroll = Math.max(0, this.scroll);
-        /* The rows on screen are made now; the spare rows above and below a moment later, once the move is drawn */
+        // Retain nearby rows for quick reversals; never keep the whole catalog.
         var seeFirst = Math.floor(this.scroll / this.ch), seeLast = Math.ceil((this.scroll + this.viewH) / this.ch);
+        var keep = TV.SMALL ? 2 : 4, low = Math.max(0, seeFirst - keep), high = seeLast + keep;
+        this.stopSpare();
+        for (var k in this.cards) if (+k < low * this.cols || +k >= high * this.cols) this.removeCard(k);
         this.fill(seeFirst, seeLast);
-        var self = this;
-        TV.uncalm(this.spare);
-        this.spare = TV.calm(function () { self.fillSlowly(Math.max(0, seeFirst - 2), seeLast + 3); }, 320);
+        var backwards = this.lastRow !== null && row < this.lastRow;
+        this.lastRow = row;
+        this.fillSlowly(seeFirst, seeLast, backwards);
         TV.lift(this.cards[this.index]);
         if (this.cards[this.marked]) this.cards[this.marked].classList.remove("is-focused");
         if (this.cards[this.index]) this.cards[this.index].classList.toggle("is-focused", this.active);
         this.marked = this.index;
         this.inner.style.transform = "translateY(" + (-this.scroll) + "px)";
     };
-    /* Spare cards made a couple per frame: the screen never has to make a whole row in one frame */
-    Grid.prototype.fillSlowly = function (firstRow, lastRow) {
-        var self = this, todo = [], keep = {};
-        for (var i = Math.max(0, firstRow) * this.cols; i < Math.min(this.items.length, lastRow * this.cols); i++) { keep[i] = 1; if (!this.cards[i]) todo.push(i); }
-        for (var k in this.cards) if (!keep[k]) { this.inner.removeChild(this.cards[k]); delete this.cards[k]; }
-        var gen = this.gen = (this.gen || 0) + 1;
-        (function step() {
+    /* Prepare nearby rows while moving, not only after remote input stops.
+       Two new cards per animation frame; direction of travel takes priority. */
+    Grid.prototype.fillSlowly = function (firstRow, lastRow, backwards) {
+        var self = this, todo = [], c = this.cols, rows = Math.ceil(this.items.length / c);
+        function add(row) {
+            if (row < 0 || row >= rows) return;
+            for (var i = row * c; i < Math.min(self.items.length, (row + 1) * c); i++) if (!self.cards[i]) todo.push(i);
+        }
+        if (backwards) { add(firstRow - 1); add(lastRow); if (!TV.SMALL) add(firstRow - 2); }
+        else { add(lastRow); add(firstRow - 1); if (!TV.SMALL) add(lastRow + 1); }
+        var gen = this.gen;
+        function step() {
             if (self.gen !== gen) return;
+            self.spare = null;
             var n = 0;
-            if (Date.now() - TV.keyAt < 300) return;       // a new move started: the next draw goes on
-            if (TV.mark) TV.mark("spare");
-            while (todo.length && n < 2) { var j = todo.shift(); if (!self.cards[j]) { self.fill(Math.floor(j / self.cols), Math.floor(j / self.cols) + 1, false, j); n++; } }
-            if (todo.length) requestAnimationFrame(step);
-        })();
+            while (todo.length && n < 2) {
+                var j = todo.shift();
+                if (!self.cards[j]) { self.fill(Math.floor(j / c), Math.floor(j / c) + 1, false, j); n++; }
+            }
+            if (todo.length) self.spare = requestAnimationFrame(step);
+        }
+        if (todo.length) this.spare = requestAnimationFrame(step);
     };
     Grid.prototype.fill = function (firstRow, lastRow, prune, only) {
         var keep = {};
@@ -392,7 +436,7 @@
             }
             keep[i] = 1;
         }
-        if (prune) for (var k in this.cards) if (!keep[k]) { this.inner.removeChild(this.cards[k]); delete this.cards[k]; }
+        if (prune) for (var k in this.cards) if (!keep[k]) this.removeCard(k);
     };
     Grid.prototype.focus = function (i) {
         if (!this.items.length) return false;
@@ -430,7 +474,8 @@
         if (idx < 0 && cur) for (i = 0; i < items.length; i++) if (items[i] && items[i].id === cur.id) { idx = i; break; }
         if (idx < 0) idx = Math.min(this.index, items.length - 1);
         if (this.cards[this.index]) this.cards[this.index].classList.remove("is-focused");
-        for (var k in this.cards) if (items[k] !== old[k]) { this.inner.removeChild(this.cards[k]); delete this.cards[k]; }
+        this.stopSpare();
+        for (var k in this.cards) if (items[k] !== old[k]) this.removeCard(k);
         this.items = items;
         this.index = Math.max(0, idx);
         this.scroll = Math.max(0, this.scroll + (Math.floor(this.index / this.cols) - oldRow) * this.ch);
@@ -443,8 +488,8 @@
     Grid.prototype.refreshCard = function (i) {
         var c = this.cards[i];
         if (!c) return;
-        this.inner.removeChild(c);
-        delete this.cards[i];
+        if (c._refresh) { c._refresh(); return; }
+        this.removeCard(i);
         var row = Math.floor(i / this.cols);
         this.fill(row, row + 1, false, i);
         if (i === this.index) this.marked = i;
@@ -453,6 +498,12 @@
     TV.Grid = Grid;
 
     /* ---------- cards ---------- */
+    function disposeCard(c) { if (c && c._dispose) c._dispose(); }
+    function cancelCardArt(node) {
+        node._artRequest = (node._artRequest || 0) + 1;
+        if (node._artCancel) node._artCancel();
+        node._artCancel = null;
+    }
     function putArt(node, im) {
         var old = node.querySelector(".card__img");
         if (old) node.removeChild(old);
@@ -467,18 +518,17 @@
             function current() { return request === node._artRequest; }
             if (node._artCancel) node._artCancel();
             var cancel = TV.loadImage(urls, {
-                size: size || "w342", minAspect: minAspect, current: current,
+                size: size || "w342", minAspect: minAspect, current: current, decode: false,
                 onload: function (im, url) {
                     if (TV.DEV) {
                         var st = TV._artStats = TV._artStats || { n: 0, w: 0, big: 0, tmdb: 0, max: 0 };
                         st.n++; st.w += im.naturalWidth; if (im.naturalWidth > 400) st.big++; if (url.indexOf("image.tmdb.org") >= 0) st.tmdb++; if (im.naturalWidth > st.max) st.max = im.naturalWidth;
                         if (st.n % 40 === 0) TV.log("art stats: " + st.n + " pictures, average width " + Math.round(st.w / st.n) + " px, wider than 400: " + st.big + ", widest " + st.max + ", from TMDB: " + st.tmdb);
                     }
-                    TV.later(function () {
-                        if (!current()) return;
-                        putArt(node, im);
-                        if (onLoad) onLoad(im, url);
-                    });
+                    // Do not hold finished artwork until the remote becomes idle.
+                    if (!current()) return;
+                    putArt(node, im);
+                    if (onLoad) onLoad(im, url);
                 },
                 onerror: function () { if (current() && onFail) onFail(); }
             });
@@ -498,28 +548,51 @@
             c.appendChild(el("div", "card__cap", esc(item.title || item.name)));
             var sub = el("div", "card__sub", item.year ? String(item.year) : "");
             c.appendChild(sub);
-            var r = TV.data.resumeOf(item.id);
-            if (item.kind === "movie" && TV.data.watched(item)) art.appendChild(el("div", "card__seen", TV.icon("check", 22)));
-            else if (r && r.dur && item.kind === "movie") { var b = el("div", "card__bar"); b.innerHTML = "<i style='width:" + Math.round(100 * r.pos / r.dur) + "%'></i>"; art.appendChild(b); }
+            var metaCancel = null;
+            c._refresh = function () {
+                var badge = art.querySelector(".card__seen"), progress = art.querySelector(".card__bar"), r = TV.data.resumeOf(item.id);
+                if (badge) art.removeChild(badge);
+                if (progress) art.removeChild(progress);
+                if (item.kind === "movie" && TV.data.watched(item)) art.appendChild(el("div", "card__seen", TV.icon("check", 22)));
+                else if (r && r.dur && item.kind === "movie") { var b = el("div", "card__bar"); b.innerHTML = "<i style='width:" + Math.round(100 * r.pos / r.dur) + "%'></i>"; art.appendChild(b); }
+            };
+            c._refresh();
+            c._dispose = function () {
+                artCycle++; cancelCardArt(art);
+                if (metaCancel) metaCancel();
+                metaCancel = null;
+            };
             c._art = function () {
-                // The provider's cover first; if it is missing or broken, TMDB's
-                var cycle = ++artCycle, found = null, failed = !TV.imageUrl(item.poster), swapped = false;
+                c._dispose();
+                // The provider's cover first; metadata for a missing/failed cover
+                // is more urgent than a rating for an already usable cover.
+                var cycle = ++artCycle, found = TV.meta.known && TV.meta.known(item), failed = !TV.imageUrl(item.poster), swapped = false, promoted = false;
                 function fromTmdb() {
                     if (cycle === artCycle && failed && found && !swapped) {
                         swapped = true;
                         artLoader(art, [found.posters, found.poster])();
                     }
                 }
-                if (!failed) artLoader(art, item.poster, null, function () { failed = true; fromTmdb(); })();
-                if (TV.meta.enabled()) TV.meta.want(item, function (m) {
-                    if (!m || cycle !== artCycle) return;
-                    found = m; fromTmdb();
-                    if (m.imdb || (!item.year && m.year)) TV.later(function () {
-                        if (cycle !== artCycle) return;
-                        if (m.imdb) rate.innerHTML = TV.meta.imdbBadge(m.imdb);
-                        if (!item.year && m.year) sub.textContent = m.year;
-                    });
-                });
+                function metadata(urgent) {
+                    if (!TV.meta.enabled()) return;
+                    if (metaCancel) metaCancel();
+                    promoted = promoted || urgent;
+                    metaCancel = TV.meta.want(item, function (m) {
+                        if (!m || cycle !== artCycle) return;
+                        found = m; fromTmdb();
+                        if (m.imdb || (!item.year && m.year)) TV.later(function () {
+                            if (cycle !== artCycle) return;
+                            if (m.imdb) rate.innerHTML = TV.meta.imdbBadge(m.imdb);
+                            if (!item.year && m.year) sub.textContent = m.year;
+                        });
+                    }, undefined, urgent);
+                }
+                if (!failed) artLoader(art, item.poster, null, function () {
+                    failed = true; fromTmdb();
+                    if (!swapped && !promoted) metadata(true);
+                })();
+                else fromTmdb();
+                if (!promoted) metadata(failed);
             };
             c._item = item;
             return c;
@@ -534,7 +607,9 @@
             art.appendChild(txt);
             if (opts.progress) { var b = el("div", "card__bar"); b.innerHTML = "<i style='width:" + Math.round(opts.progress * 100) + "%'></i>"; art.appendChild(b); }
             c.appendChild(art);
+            c._dispose = function () { artCycle++; cancelCardArt(art); };
             c._art = function () {
+                c._dispose();
                 var cycle = ++artCycle, known = TV.meta.known && TV.meta.known(item);
                 var found = known || null, failed = false, weak = false, loaded = "", started = false;
                 var primary = TV.imageUrls([opts.image, known && known.backdrops, known && known.backdrop, item.backdrop]);
@@ -585,8 +660,18 @@
             art.appendChild(el("div", "card__live", "<span class='badge badge--live'>" + esc(T("LIVE")) + "</span>"));
             c.appendChild(art);
             c.appendChild(el("div", "card__cap", esc(ch.name)));
+            var pendingLogo = null;
+            c._dispose = function () {
+                if (pendingLogo) { pendingLogo.onload = pendingLogo.onerror = null; pendingLogo.src = ""; pendingLogo = null; }
+            };
             c._art = function () {
-                if (ch.logo) { var im = new Image(); im.onload = function () { logo.style.backgroundImage = TV.cssUrl(ch.logo); }; im.onerror = function () { logo.className = "card__logo" + txt; logo.textContent = ch.name; }; im.src = ch.logo; }
+                if (ch.logo) {
+                    c._dispose();
+                    var im = pendingLogo = new Image();
+                    im.onload = function () { pendingLogo = null; logo.style.backgroundImage = TV.cssUrl(ch.logo); };
+                    im.onerror = function () { pendingLogo = null; logo.className = "card__logo" + txt; logo.textContent = ch.name; };
+                    im.src = ch.logo;
+                }
             };
             c._update = function () {
                 var n = TV.epg.now(ch);
