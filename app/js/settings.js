@@ -99,9 +99,15 @@
         rows.push({ label: T("Live Stream Format"), value: TV.pref("liveFormat") === "m3u8" ? "HLS (m3u8)" : "MPEG-TS", desc: T("For Xtream accounts. Try HLS if channels stutter or do not start."),
             // your choice: APL TV no longer changes it by itself (a frozen picture, HLS refused; js/live.js)
             run: function () { TV.setPref("liveFormat", TV.pref("liveFormat") === "m3u8" ? "ts" : "m3u8"); TV.setPref("liveFormatMine", 1); redraw(); } });
-        rows.push({ label: T("Picture Size"), value: { fit: T("Fit to Screen"), fill: T("Fill the Screen"), auto: T("Original Shape") }[TV.pref("pictureMode")] || T("Fit to Screen"), acc: "chevron", icon: "aspect",
+        var pictureMode = TV.player.pictureMode(), pictureOptions = TV.player.pictureOptions();
+        rows.push({ label: T("Picture Size"), value: pictureOptions.filter(function (o) { return o[0] === pictureMode; })[0][1], acc: "chevron", icon: "aspect",
             desc: T("How movies, series and channels fill the screen. Also in the player, third button at the top right."),
-            run: function () { choose(T("Picture Size"), "pictureMode", [["fit", T("Fit to Screen")], ["fill", T("Fill the Screen")], ["auto", T("Original Shape")]]); } });
+            run: function () {
+                var cur = TV.player.pictureMode();
+                TV.menu(T("Picture Size"), TV.player.pictureOptions().map(function (o) {
+                    return { label: o[1], check: o[0] === cur, focus: o[0] === cur, run: function () { TV.player.setPicture(o[0]); redraw(); } };
+                }));
+            } });
         group("audio");
         // Android's player can shift the sound against the picture (Samsung's and LG's can't: their own sound settings do it)
         if (TV.ANDROID && global.APLAndroid && global.APLAndroid.audioDelay) rows.push({ label: T("Sound Delay (AV Sync)"), value: delayLabel(+TV.pref("audioDelay") || 0), acc: "chevron",

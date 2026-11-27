@@ -607,13 +607,11 @@
         if (items.length < 2) items.unshift({ label: T("Waiting for the picture…"), run: function () {} });
         return items;
     }
-    /* Picture Size: the whole picture (black bars if needed), stretched to the whole screen, or the shape the video asks for */
+    /* The same picture sizes as Settings > Playback. */
     function pictureItems() {
-        var cur = TV.pref("pictureMode") || "fit";
-        return [["fit", T("Fit to Screen"), T("The whole picture, with black bars if it is not 16:9")],
-                ["fill", T("Fill the Screen"), T("Stretched to the whole screen, no black bars")],
-                ["auto", T("Original Shape"), T("The shape the video asks for: for old 4:3 channels that look squeezed")]].map(function (m) {
-            return { label: m[1], sub: m[2], check: m[0] === cur, run: function () { TV.setPref("pictureMode", m[0]); TV.player.setPicture(m[0]); closePop(); } };
+        var cur = TV.player.pictureMode();
+        return TV.player.pictureOptions().map(function (m) {
+            return { label: m[1], check: m[0] === cur, run: function () { TV.player.setPicture(m[0]); closePop(); } };
         });
     }
     function itemsFor(kind) { return kind === "subs" ? subsItems() : kind === "picture" ? pictureItems() : kind === "quality" ? qualityItems() : kind === "info" ? infoItems() : audioItems(); }
