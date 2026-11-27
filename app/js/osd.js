@@ -754,9 +754,12 @@
         bar.innerHTML = "";
         bar.appendChild(logo);
         var txt = el("div", "osd__txt");
+        // Use the playing channel's provider category when the guide has no current title.
+        var category = cur && cur[2] ? null : D.catOf(ch);
+        var title = (cur && cur[2]) || (category && (category.name || category.raw)) || T("No programme information");
         txt.innerHTML = "<div class='osd__ch'><span class='badge'>" + ch.num + "</span><b>" + esc(ch.name) + "</b>" + (ch.q ? "<span class='badge'>" + esc(ch.q) + "</span>" : "") +
             (D.isFav(ch.id) ? "<span style='color:#ffd60a;display:flex'>" + TV.icon("star", 24) + "</span>" : "") + "</div>" +
-            "<div class='osd__title'>" + esc(cur ? cur[2] : T("No programme information")) + "</div>" +
+            "<div class='osd__title'>" + esc(title) + "</div>" +
             (cur ? "<div class='osd__time'><span>" + TV.hhmm(cur[0]) + "</span><div class='bar'><i style='width:" + Math.round(TV.epg.progress(cur) * 100) + "%'></i></div><span>" + TV.hhmm(cur[1]) + "</span><span>" +
                 esc(T("{n} min left", { n: Math.max(1, Math.round((cur[1] - Date.now()) / 60000)) })) + "</span></div>" : "") +
             (next ? "<div class='osd__next'>" + esc(T("Next")) + " · <b>" + TV.hhmm(next[0]) + "</b>  " + esc(next[2]) + "</div>" : "") + tsLine();
