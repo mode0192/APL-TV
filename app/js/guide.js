@@ -207,6 +207,7 @@
             if (!root) build();
             visible = true;
             document.body.classList.add("in-guide");
+            TV.clearBg();
             load();
             if (emptyMode) return;
             if (TV.pref("guideKeep")) {

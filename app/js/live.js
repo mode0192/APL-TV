@@ -500,6 +500,7 @@
             if (!built) build();
             visible = true;
             document.body.classList.add("in-live");
+            TV.clearBg();
             showEmpty(noPlaylist());
             if (emptyMode) return;
             cats = categories();
