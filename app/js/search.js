@@ -43,18 +43,33 @@
         drawField();
         runSoon();
     }
-    var runSoon = TV.debounce(run, 280), asked = 0;
-    function run() {
-        resIn.innerHTML = ""; strips = [];
+    var runSoon = TV.debounce(function () { run(); }, 280), asked = 0, renderedQuery = null, renderedFirst = "";
+    function run(force) {
+        // Keyboard confirmation often repeats the already displayed query.
+        if (!force && query === renderedQuery && (!first || first === renderedFirst)) return;
+        renderedQuery = query; renderedFirst = first;
+        var previous = strips, selected = typeof zone === "number" ? previous[zone] : null;
+        strips = [];
         var my = ++asked;
+        lastRemote = null;
+        if (!previous.length) resIn.innerHTML = "";
+        function releaseOld() {
+            previous.forEach(function (s) {
+                if (strips.indexOf(s) < 0) { s.dispose(); resIn.removeChild(s.root); }
+            });
+            zone = selected && strips.indexOf(selected) >= 0 ? strips.indexOf(selected) : "field";
+        }
         if (query.trim().length < 2) {
+            releaseOld();
             if (!query) resIn.innerHTML = "<div class='empty' style='top:110px'><div class='empty__text'>" + esc(T("Type at least two letters.")) + "</div></div>";
-            return;
+            paint(); return;
         }
         var r = D.search(query, 40);
         function add(title, items, kind, what) {
             if (!items.length) return null;
-            var s = new TV.Strip({ title: title, items: items.slice(), kind: kind, height: kind === "channel" ? 290 : 440,
+            var s = previous.filter(function (x) { return x.what === what; })[0];
+            if (s) s.replaceSearchItems(items);
+            else s = new TV.Strip({ title: title, items: items.slice(), kind: kind, height: kind === "channel" ? 290 : 440,
                 make: function (it) { return kind === "channel" ? TV.card.channel(it) : TV.card.poster(it); } });
             s.kindOf = kind; s.what = what;
             strips.push(s); resIn.appendChild(s.root);
@@ -64,9 +79,10 @@
         var rows = [[T("Channels"), r.live, "channel", "live"], [T("Movies"), r.movies, "poster", "movies"], [T("Series"), r.series, "poster", "series"]];
         if (first) rows = rows.filter(function (x) { return x[3] === first; }).concat(rows.filter(function (x) { return x[3] !== first; }));
         rows.forEach(function (x) { add(x[0], x[1], x[2], x[3]); });
+        releaseOld();
         if (!strips.length) resIn.innerHTML = "<div class='empty' style='top:110px'><div class='empty__text'>" + esc(T("No results for “{q}”", { q: query })) + "</div></div>";
         TV.epg.ensure(r.live.slice(0, 12));
-        remote(my);
+        paint(); remote(my);
     }
     /* With a Stremio account: the titles TMDB finds in your language that your playlists miss and your addons play
        join the Movies and Series rows (one row each, not a row of their own), as the addons are asked */
@@ -113,7 +129,10 @@
         });
     }
     // your addons were found to play more titles: they join the rows of the search on the screen
-    D.onChange(function (w) { if (w === "virtual" && visible && lastRemote) mergeRemote(); });
+    D.onChange(function (w) {
+        if (w === "catalog" || w === "hidden") { renderedQuery = null; if (visible && query) runSoon(); }
+        else if (w === "virtual" && visible && lastRemote) mergeRemote();
+    });
     /* The results fill the whole screen under the field: the list inside moves, never the frame, so nothing
        is cut at the bottom. In the results the keyboard steps aside, the field goes up, the tab bar hides. */
     function paint() {
@@ -129,7 +148,7 @@
     }
 
     var view = {
-        show: function () { if (!root) build(); visible = true; TV.bg("", "dark"); paint(); if (D.prefold) D.prefold(); },
+        show: function () { if (!root) build(); visible = true; TV.bg("", "dark"); if (renderedQuery === null && query) run(); paint(); if (D.prefold) D.prefold(); },
         hide: function () { visible = false; TV.$("bg").classList.remove("is-dark"); document.body.classList.remove("in-results"); },
         enter: function () { zone = "field"; paint(); },
         blur: function () { paint(); },
@@ -165,8 +184,8 @@
             if (s.kindOf === "channel") {
                 var fav = D.isFav(it.id);
                 TV.menu(it.name, [{ label: fav ? T("Remove from Favorites") : T("Add to Favorites"), icon: fav ? "starLine" : "star", run: function () { D.toggleFav(it.id); } },
-                    TV.channelHideItem(it, function () { run(); paint(); })]);
-            } else TV.titleMenu(it, function () { run(); paint(); });
+                    TV.channelHideItem(it, function () { run(true); paint(); })]);
+            } else TV.titleMenu(it, function () { run(true); paint(); });
         }
     };
 

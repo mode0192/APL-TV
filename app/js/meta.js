@@ -245,28 +245,41 @@
         });
     }
 
-    /* Ratings for the covers on screen, a few at a time */
+    /* Missing artwork takes priority over optional ratings, and discarded cards
+       can remove their pending jobs instead of making the next screen wait. */
     var queue = [], running = 0;
-    function want(item, cb, tmdbId) {
+    function want(item, cb, tmdbId, urgent) {
         var id = itemId(item, tmdbId), key = cacheKey(item, id);
-        function done(m, sourceKey) {
-            cb(m);
-            var late = fillImdb(sourceKey || key, m);
-            if (late) late.then(function (m2) { if (m2) { try { cb(m2); } catch (e) {} } });
+        var job = { item: item, tmdbId: tmdbId, urgent: !!urgent, canceled: false, cb: done };
+        function cancel() {
+            job.canceled = true;
+            var at = queue.indexOf(job);
+            if (at >= 0) queue.splice(at, 1);
         }
-        if (fresh(memo[key], id)) { done(valueOf(memo[key])); return; }
-        queue.push({ item: item, tmdbId: tmdbId, cb: done });
-        pump();
+        function done(m, sourceKey) {
+            if (job.canceled) return;
+            cb(m);
+            if (job.canceled) return;
+            var late = fillImdb(sourceKey || key, m);
+            if (late) late.then(function (m2) { if (m2 && !job.canceled) { try { cb(m2); } catch (e) {} } });
+        }
+        if (fresh(memo[key], id)) done(valueOf(memo[key]));
+        else { queue.push(job); pump(); }
+        return cancel;
     }
     function pump() {
         while (running < 4 && queue.length) {
-            var job = queue.pop();                    // the most recent first: what was just put on screen
+            var at = queue.length - 1;
+            for (var i = at; i >= 0; i--) if (queue[i].urgent) { at = i; break; }
+            var job = queue.splice(at, 1)[0];
+            if (job.canceled) continue;
             running++;
             var sourceKey = cacheKey(job.item, job.tmdbId);
             lookup(job.item, job.tmdbId).then(function (j, k) { return function (m) { running--; try { j.cb(m, k); } catch (e) {} pump(); }; }(job, sourceKey));
         }
     }
-    function clearQueue() { queue = []; }
+    // Retained cards still need their missing artwork after changing tabs.
+    function clearQueue() { queue = queue.filter(function (j) { return j.urgent; }); }
 
     /* A season's episodes from TMDB: names, plots and pictures in your language */
     function season(tvId, n) {

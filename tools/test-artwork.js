@@ -18,7 +18,7 @@ function browser() {
     class Node {
         constructor(tag) {
             this.tagName = tag.toUpperCase(); this.nodeName = this.tagName; this.nodeType = 1;
-            this.children = []; this.parentNode = null; this.style = {}; this.className = "";
+            this.children = []; this.parentNode = null; this.style = { setProperty(k,v) { this[k] = v; } }; this.className = "";
             this.scrollHeight = 1; this.offsetTop = this.offsetLeft = 0; this.offsetWidth = 300; this.offsetHeight = 180;
             this.classList = {
                 contains: k => this.className.split(/\s+/).includes(k),
@@ -424,6 +424,110 @@ test("broken episode stills and landscapes continue to the poster fallback", asy
     h.last(ep.image).error(); h.last(poster).load(500, 750); await h.settle();
     assert.equal(h.document.getElementById("detail").querySelector(".ep__art").style.backgroundImage, TV.cssUrl(poster));
 });
+
+
+test("loaded posters appear without waiting for the remote or explicit decode", () => {
+    const h = uiBrowser(), TV = h.TV, url = "https://images.test/moving";
+    TV.later = () => {}; // held remote: the idle queue never runs
+    const c = TV.card.poster({ id: "one", kind: "movie", title: "One", poster: url });
+    h.document.body.appendChild(c); c._art();
+    let decoded = false;
+    h.last(url).decode = () => { decoded = true; return new Promise(() => {}); };
+    h.last(url).load(342, 513);
+    assert.equal(c.querySelector(".card__img").src, url);
+    assert.equal(decoded, false);
+});
+
+test("grid keeps nearby loaded cards and prepares adjacent rows while scrolling", () => {
+    const h = uiBrowser(), TV = h.TV;
+    const items = Array.from({length: 210}, (_,i) => ({ id: String(i), kind: "movie", title: "Title " + i, poster: "https://images.test/grid/" + i }));
+    const clip = h.document.createElement("div"); h.document.body.appendChild(clip);
+    const g = new TV.Grid({ clip, cols: 7, cw: 256, ch: 444, viewH: 820, make: TV.card.poster });
+    g.set(items,0); const first = g.cardAt(0); h.last(items[0].poster).load(342,513);
+    TV.keyAt = h.context.Date.now(); h.run(120);
+    assert(g.cardAt(14), "next row prepared before idle");
+    g.focus(28); h.run(100); g.focus(0);
+    assert.equal(g.cardAt(0),first);
+    assert.equal(first.querySelector(".card__img").src,items[0].poster);
+    assert.equal(h.requests.filter(r => r.url === items[0].poster).length,1);
+    for (let i = 7; i < 200; i += 7) { g.focus(i); TV.keyAt = h.context.Date.now(); h.run(16); }
+    assert(Object.keys(g.cards).length <= 77, "bounded live cards");
+    assert(!g.cardAt(0), "distant titles are released");
+});
+
+test("grid releases unfinished artwork and queued metadata outside the retained window", () => {
+    const h = uiBrowser(), TV = h.TV; let canceled = 0, late;
+    TV.meta.want = (it, cb) => { if (it.id === "0") late = cb; return () => { canceled++; }; };
+    const items = Array.from({length: 140}, (_,i) => ({ id: String(i), kind: "movie", title: "Title " + i, poster: "https://images.test/prune/" + i }));
+    const clip = h.document.createElement("div"); h.document.body.appendChild(clip);
+    const g = new TV.Grid({ clip, cols: 7, cw: 256, ch: 444, viewH: 820, make: TV.card.poster });
+    g.set(items,0);
+    const old = g.cardAt(0), image = h.last(items[0].poster);
+    g.focus(100); assert(canceled > 0); assert.equal(image.src,"");
+    image.load(342,513); late({ poster: "https://images.test/late" }); h.run(30);
+    assert(!old.querySelector(".card__img"));
+    assert(!h.requests.some(r => r.url === "https://images.test/late"));
+    const count = h.requests.length; g.stopSpare(); h.run(100);
+    assert.equal(h.requests.length,count);
+});
+
+test("Light Mode retains a smaller grid window", () => {
+    const h = uiBrowser(), TV = h.TV; TV.SMALL = true;
+    const items = Array.from({length: 140}, (_,i) => ({id:String(i),kind:"series",title:"Title",poster:"https://images.test/light/"+i}));
+    const g = new TV.Grid({clip:h.document.createElement("div"),cols:7,ch:444,viewH:820,make:TV.card.poster});
+    g.set(items,0);
+    for(let i=7;i<140;i+=7){ g.focus(i); h.run(60); assert(Object.keys(g.cards).length<=49); }
+});
+
+test("updating watched state preserves the loaded poster element", () => {
+    const h = uiBrowser(), TV = h.TV, url = "https://images.test/watched";
+    const clip = h.document.createElement("div"); h.document.body.appendChild(clip);
+    const g = new TV.Grid({ clip, make: TV.card.poster });
+    g.set([{id:"one",kind:"movie",title:"One",poster:url}],0);
+    h.last(url).load(342,513); const c = g.cardAt(0), im = c.querySelector(".card__img");
+    TV.data.watched = () => true; g.refreshCard(0);
+    assert.equal(g.cardAt(0),c); assert.equal(c.querySelector(".card__img"),im);
+    assert(c.querySelector(".card__seen"));
+    assert.equal(h.requests.filter(r=>r.url===url).length,1);
+});
+
+test("missing-artwork jobs take priority and cancelled metadata does not fetch or paint", async () => {
+    const h = metaBrowser(), callbacks=[];
+    const item = i => ({kind:"movie",name:"Title "+i,tmdb:i});
+    for(let i=1;i<=4;i++) h.TV.meta.want(item(i),()=>callbacks.push(i));
+    h.TV.meta.want(item(5),()=>callbacks.push(5));
+    const cancel = h.TV.meta.want(item(6),()=>callbacks.push(6));
+    h.TV.meta.want(item(7),()=>callbacks.push(7),undefined,true);
+    h.TV.meta.want(item(8),()=>callbacks.push(8));
+    cancel();
+    await h.settle();
+    const ids=h.calls.map(url=>Number(new URL(url).pathname.split("/").pop()));
+    assert.equal(ids[4],7);
+    assert(!ids.includes(6)); assert(!callbacks.includes(6));
+    assert(ids.includes(8));
+});
+
+test("search keeps matching artwork when refining or confirming a query", () => {
+    const h = uiBrowser(), TV = h.TV;
+    const a = {id:"a",kind:"movie",title:"Alpha",poster:"https://images.test/a-search"};
+    const b = {id:"b",kind:"movie",title:"Beta",poster:"https://images.test/b-search"};
+    const c = {id:"c",kind:"movie",title:"Gamma",poster:"https://images.test/c-search"};
+    let scans = 0, keyboard;
+    TV.data.search = q => { scans++; return {live:[], movies:q==="al"?[a,b]:[c,a], series:[]}; };
+    TV.epg = {ensure() {}}; TV.shell = {focusOn:()=> "view"};
+    TV.editText = o => { keyboard = o; };
+    h.load("search.js"); TV.views.search.show(); TV.search.ask("al");
+    const root = TV.$("v-search"), old = root.querySelectorAll(".card--poster")[0];
+    h.last(a.poster).load(342,513); const image = old.querySelector(".card__img");
+    assert(image);
+    TV.views.search.enter(); TV.views.search.ok(); keyboard.onInput("alp"); h.run(280);
+    const cards = root.querySelectorAll(".card--poster");
+    assert.equal(cards[1],old); assert.equal(cards[1].querySelector(".card__img"),image);
+    assert.equal(h.requests.filter(r=>r.url===a.poster).length,1);
+    assert.equal(h.last(b.poster).src,"");
+    const before = scans; keyboard.onDone("alp"); h.run(300); assert.equal(scans,before);
+});
+
 
 async function main() {
     let failed = 0;
