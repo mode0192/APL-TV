@@ -71,28 +71,18 @@
         var cat = D.catalog(), adult = TV.pref("showAdult");
         var list = [
             { id: "fav", name: T("Favorites"), count: D.favIds().length },
-            { id: "recent", name: T("Recent"), count: (TV.load("recent", []) || []).length }
+            { id: "recent", name: T("Recent"), count: (TV.load("recent", []) || []).length },
+            { id: "all", name: T("All Channels"), count: 0 }
         ];
         D.chanGroups().forEach(function (g) { list.push({ id: "grp:" + g.id, name: g.name, count: g.ids.length, mine: true }); });   // your own groups
-        (cat ? cat.live.cats : []).forEach(function (c) { if ((adult || !c.adult) && !c.off) { list.push(c); } });
+        (cat ? cat.live.cats : []).forEach(function (c) { if ((adult || !c.adult) && !c.off) { list.push(c); list[2].count += c.count; } });
         // first: every category in a list (a big account has hundreds: too many to scroll through here)
         list.unshift({ id: "pick", name: T("Categories"), count: 0 });
         return list;
     }
-    // There is no aggregate All Channels selection in Live TV anymore.
-    // Prefer the first visible provider category, then a personal group, then Favorites.
-    function firstCategoryIndex() {
-        for (var i = 3; i < cats.length; i++) if (!cats[i].mine) return i;
-        return cats.length > 3 ? 3 : 1;
-    }
     function openLiveCategoryPicker(onPick) {
         var cur = cats[catIndex] && cats[catIndex].id;
-        var groups = cats.filter(function (c) { return c.mine; });
-        if (cats.length <= 3) {
-            TV.toast(T("No channels here."));
-            return;
-        }
-        pickCategory(cur, onPick, groups);
+        pickCategory(cur, onPick, cats.filter(function (c) { return c.id === "all" || c.mine; }));
     }
     /* Every category of your channels in a vertical list, by country or region when there are many.
        Used by Live TV (its first chip), the Guide, and Movies and Series (kindKey "movies" or "series", after their
@@ -126,7 +116,7 @@
         })));
     }
     // Keep the full category catalog for the picker, but render only three chips.
-    // A provider category or personal group is represented by the first chip.
+    // All Channels, provider categories and personal groups use the first chip.
     function selectedChip() { return catIndex >= 3 ? 0 : catIndex; }
     function buildChips() {
         var selected = cats[catIndex], picker = selectedChip() === 0 && selected && selected.id !== "pick" ? selected : cats[0];
@@ -164,7 +154,7 @@
         var selected = cats[catIndex] && cats[catIndex].id;
         cats = categories();
         var next = categoryIndex(selected), moved = next < 1;
-        catIndex = moved ? firstCategoryIndex() : next;
+        catIndex = moved ? categoryIndex("all") : next;
         if (zone !== "chips") chipIndex = selectedChip();
         buildChips(); paintChips();
         return moved;
@@ -515,7 +505,7 @@
             cats = categories();
             var want = TV.pref("liveCat");
             if (want === "fav" && !D.favIds().length) want = null;
-            catIndex = want === "all" ? firstCategoryIndex() : (D.favIds().length ? 1 : firstCategoryIndex());
+            catIndex = D.favIds().length ? 1 : Math.min(4, cats.length - 1);   // Favorites, or your first category
             var index = categoryIndex(want);
             if (index > 0) catIndex = index;
             chipIndex = selectedChip();
@@ -596,7 +586,7 @@
                 if (infoFor === cards.current()) showInfo(cards.current());
             }, 500);
         },
-        /* Back: deep in a list, to its first channel; there, back to navigation. */
+        /* Back: deep in a list, to its first channel; there, to All Channels; then out. */
         backHandled: function () {
             if (emptyMode) return false;
             if (zone === "chips") {
@@ -604,6 +594,10 @@
                 chipIndex = selectedChip(); zone = "cards"; cards.setActive(true); paintChips(); return true;
             }
             if (cards.items.length && cards.index > 0) { cards.focus(0); TV.sound.tick(); return true; }
+            var all = categoryIndex("all");
+            if (all >= 0 && catIndex !== all) {
+                chooseCategory(all); TV.sound.tick(); return true;
+            }
             return false;
         },
         playChannel: function (ch) { fullScreen(ch); }
