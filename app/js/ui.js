@@ -330,6 +330,7 @@
         this.inner.style.display = "block";
         this.clip.appendChild(this.inner);
         this.cols = opts.cols || 7;
+        this.wrapRows = !!opts.wrapRows;
         this.cw = opts.cw || 256; this.ch = opts.ch || 440;
         this.make = opts.make;
         this.onFocus = opts.onFocus || function () {};
@@ -404,8 +405,10 @@
     };
     Grid.prototype.move = function (dir) {
         var i = this.index, c = this.cols;
-        if (dir === "left") { if (i % c === 0) return false; i--; }
-        else if (dir === "right") { if (i % c === c - 1 || i + 1 >= this.items.length) return false; i++; }
+        if (!this.items.length) return false;
+        // In title grids, Left/Right follow the reading order across row boundaries.
+        if (dir === "left") { if (i === 0 || (!this.wrapRows && i % c === 0)) return false; i--; }
+        else if (dir === "right") { if (i + 1 >= this.items.length || (!this.wrapRows && i % c === c - 1)) return false; i++; }
         else if (dir === "up") { if (i < c) return false; i -= c; }
         else if (dir === "down") { if (Math.floor(i / c) >= Math.floor((this.items.length - 1) / c)) return false; i = Math.min(this.items.length - 1, i + c); }
         this.focus(i); TV.sound.tick();
