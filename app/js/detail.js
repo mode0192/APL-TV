@@ -37,6 +37,17 @@
         bgEl.style.backgroundImage = "";
         bgEl.style.backgroundSize = "";
         bgEl.style.backgroundPosition = "";
+        bgEl.style.webkitMaskImage = "";
+        bgEl.style.maskImage = "";
+    }
+    function posterMask(im) {
+        var w = bgEl.clientWidth || 1920, h = bgEl.clientHeight || 1080;
+        var fitted = Math.min(w, h * (im.naturalWidth || im.width) / (im.naturalHeight || im.height));
+        var left = 100 * (w - fitted) / w, fade = 35 * fitted / w;
+        // Start at the fitted poster's actual edge; an eased alpha ramp blends into the page's
+        // own background while leaving the rest of the image sharp and fully visible.
+        function stop(alpha, at) { return "rgba(0,0,0," + alpha + ") " + (left + fade * at).toFixed(3) + "%"; }
+        return "linear-gradient(90deg, " + [stop(0, 0), stop(0.156, 0.25), stop(0.5, 0.5), stop(0.844, 0.75), stop(1, 1)].join(", ") + ")";
     }
     function validTmdbId(value) {
         if (typeof value !== "number" && typeof value !== "string") return 0;
@@ -66,6 +77,9 @@
                 bgKind = kind;
                 bgEl.style.backgroundSize = kind === "poster" ? "contain" : "cover";
                 bgEl.style.backgroundPosition = kind === "poster" ? "right center" : "center";
+                var mask = kind === "poster" ? posterMask(im) : "";
+                bgEl.style.webkitMaskImage = mask;
+                bgEl.style.maskImage = mask;
                 bgEl.style.backgroundImage = TV.cssUrl(url);
             });
         }
