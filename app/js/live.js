@@ -170,19 +170,32 @@
         if (TV.mark) TV.mark("info");
         if (!ch) { hero.innerHTML = ""; nextBox.innerHTML = ""; return; }
         var n = TV.epg.now(ch), cur = n && n.cur, now = Date.now();
-        var logo = el("div", "lv__logo");
-        TV.logoBox(logo, ch);
         hero.innerHTML = "";
-        var brand = el("div", "lv__brand");
-        brand.appendChild(logo);
+        // A missing or not-yet-loaded logo is a title row, not a text logo.
+        // Keep the channel name beside its badges and show it only once.
+        var brand = el("div", "lv__brand lv__brand--text");
+        var name = el("div", "lv__title lv__channel-title", esc(ch.name));
+        var logo = el("div", "lv__logo");
+        brand.appendChild(name);
         brand.appendChild(el("span", "badge badge--live", esc(T("LIVE"))));
         brand.appendChild(el("span", "badge", String(ch.num)));
         if (D.isFav(ch.id)) brand.appendChild(el("span", "", "<span style='color:#ffd60a;display:flex'>" + TV.icon("star", 28) + "</span>"));
         hero.appendChild(brand);
-        hero.appendChild(el("div", "lv__title", esc(cur ? cur[2] : ch.name)));
-        if (cur) hero.appendChild(el("div", "lv__meta", "<span>" + TV.hhmm(cur[0]) + " – " + TV.hhmm(cur[1]) + "</span><div class='bar'><i style='width:" + Math.round(TV.epg.progress(cur) * 100) + "%'></i></div><span>" +
-            esc(T("{n} min left", { n: Math.max(1, Math.round((cur[1] - now) / 60000)) })) + "</span>"));
-        else hero.appendChild(el("div", "lv__meta", "<span>" + esc(ch.name) + "</span>"));
+        var title = el("div", "lv__title", esc(cur ? cur[2] : ch.name));
+        var meta;
+        if (cur) meta = el("div", "lv__meta", "<span>" + TV.hhmm(cur[0]) + " – " + TV.hhmm(cur[1]) + "</span><div class='bar'><i style='width:" + Math.round(TV.epg.progress(cur) * 100) + "%'></i></div><span>" +
+            esc(T("{n} min left", { n: Math.max(1, Math.round((cur[1] - now) / 60000)) })) + "</span>");
+        else meta = el("div", "lv__meta", "<span>" + esc(ch.name) + "</span>");
+        // Without a programme, the name already serves as the title.
+        if (cur) { hero.appendChild(title); hero.appendChild(meta); }
+        TV.logoBox(logo, ch, function (hasLogo) {
+            // A late response must not alter the header of a different channel.
+            if (!hasLogo || brand.parentNode !== hero || name.parentNode !== brand) return;
+            brand.replaceChild(logo, name);
+            brand.classList.remove("lv__brand--text");
+            // Restore the existing header layout for channels with a real logo.
+            if (!cur) { hero.appendChild(title); hero.appendChild(meta); }
+        });
         if (cur && cur[3]) hero.appendChild(el("div", "lv__desc", esc(cur[3])));
         // What comes next on this channel
         nextBox.innerHTML = "";
