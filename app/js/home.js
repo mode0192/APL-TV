@@ -27,6 +27,8 @@
     }
 
     function empty() {
+        document.body.classList.remove("home-browsing");
+        document.body.classList.remove("home-no-hero");
         page.innerHTML = "";
         var e = el("div", "empty");
         e.style.top = "300px";
@@ -256,6 +258,8 @@
 
     function scrollTo() {
         var inRows = zone >= 0 && !!strips[zone];
+        document.body.classList.toggle("home-browsing", visible && inRows);
+        document.body.classList.toggle("home-no-hero", visible && inRows && !featured.length);
         page.classList.toggle("is-rows", inRows && featured.length > 0);
         /* The top bar hides only while you are in the rows: with the focus on the tabs it stays (#37, #36: a Home with no
            featured title yet, a big catalog still loading, kept the rows' zone and hid the bar over the tabs) */
@@ -288,12 +292,19 @@
         show: function () {
             if (!root) build();
             visible = true;
+            document.body.classList.add("in-home");
             if (dirty || !strips.length) render(); else { strips.forEach(function (s) { s.cards.forEach(function (c) { if (c._update) c._update(); }); }); paint(); }
             if (featured[heroIndex] && featured[heroIndex].backdrop) { TV.bg(""); heroBg(featured[heroIndex], featured[heroIndex].backdrop); } else TV.bg("");
             // what you watched on your Jellyfin or Emby server from another device: the rows are drawn again when it comes
             if (TV.media && TV.media.fresh) TV.media.fresh();
         },
-        hide: function () { visible = false; clearInterval(heroTimer); TV.meta.clearQueue(); document.body.classList.remove("in-rows"); },
+        hide: function () {
+            visible = false; clearInterval(heroTimer); TV.meta.clearQueue();
+            document.body.classList.remove("in-rows");
+            document.body.classList.remove("in-home");
+            document.body.classList.remove("home-browsing");
+            document.body.classList.remove("home-no-hero");
+        },
         enter: function () { paint(true); },
         blur: function () { if (featured.length) zone = -1; paint(false); },
         key: function (code) {
