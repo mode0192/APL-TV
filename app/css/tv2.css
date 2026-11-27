@@ -62,6 +62,10 @@
 .lv__chips { position: absolute; left: 0; right: 0; top: 566px; height: 80px; overflow: hidden; }
 .lv__chipstrip { position: absolute; left: 96px; top: 10px; display: flex; gap: 14px; transition: transform 220ms var(--ease); will-change: transform; }
 .lv__chips .chip { background: rgba(255,255,255,0.18); color: #fff; }
+/* A long provider name must not push the three shortcuts out of the bar. */
+.lv__chips .lv__catpicker { max-width: 840px; }
+.lv__chips .lv__catpicker svg, .lv__chips .lv__catpicker .chip__n { flex-shrink: 0; }
+.lv__chips .lv__catname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lv__chips .chip.is-current { background: rgba(255,255,255,0.44); }
 .lv__chips .chip.is-focused { background: #fff; color: #1c1c1e; }
 .lv__cards { position: absolute; left: 0; right: 0; top: 660px; height: 300px; }
