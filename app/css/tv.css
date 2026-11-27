@@ -416,6 +416,9 @@ body.is-preview { cursor: default; }
 .osd__listhead { height: 56px; padding: 0 18px; font-size: 26px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; }
 .osd__listhead small { font-size: 21px; font-weight: 500; color: var(--faint); }
 .osd__listclip { position: absolute; left: 22px; right: 22px; top: 92px; bottom: 26px; overflow: hidden; }
+/* Reserve space inside the clip for the focused row's 1.03x zoom. */
+.osd__listclip .live__list { margin: 0 16px; }
+.osd__listclip .crow__num { width: auto; min-width: 58px; margin-right: 10px; }
 .osd.has-list .osd__bar { opacity: 0; }
 
 /* ===================== MULTIVIEW ===================== */

@@ -47,7 +47,7 @@
         list.appendChild(el("div", "osd__listhead"));
         listClip = el("div", "osd__listclip");
         list.appendChild(listClip);
-        vlist = new TV.VList({ clip: listClip, rowH: 100, viewH: 880, render: renderRow, onFocus: function () {} });
+        vlist = new TV.VList({ clip: listClip, rowH: 100, viewH: 880, top: 6, render: renderRow, onFocus: function () {} });
         applySubStyle();
     }
     function renderRow(c) {
