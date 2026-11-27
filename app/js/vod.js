@@ -1,7 +1,7 @@
 /* ============================================================
    vod.js: Movies and Series.
-   A row at the top (Sort, New, Top Rated, My List, then the genres and the
-   provider's categories in one list), the covers below in 7 columns, with
+   A row at the top (New, Top Rated, My List, the genres and the
+   provider's categories in one list, then Sort), the covers below in 7 columns, with
    the IMDb rating on each cover as soon as it is known. OK opens the
    title's page, OK held adds it to My List.
    ============================================================ */
@@ -34,7 +34,7 @@
             TV.meta.lookup(it).then(function (m) { if (m && m.backdrop && grid.current() === it && visible) TV.bg(m.backdrop, "dark"); });
         }, 500);
 
-        /* Sort, New, Top Rated, My List, then ONE chip for the rest: the genres (TMDB) and the provider's categories in a
+        /* New, Top Rated, My List, one category chip and Sort last. The genres (TMDB) and provider's categories are in a
            vertical list, like Live TV's Categories (a row of 30 chips to scroll through was too long). The chip shows
            the genre or category you are on. */
         function inList(id) { return !!id && ["sort", "recent", "top", "mylist", "watched", "genres"].indexOf(String(id)) < 0; }
@@ -54,10 +54,11 @@
         function exists(id) { var c; return !inList(id) || String(id).indexOf("g:") === 0 || id === "all" || !!((c = catIn(id)) && c.name && !c.off); }
         function buildChips() {
             var sort = sortNow(), sortName = sort === "default" ? T("Sort") : SORTS.filter(function (s) { return s[0] === sort; })[0][1];
-            chips = [{ id: "sort", name: sortName }, { id: "recent", name: T("New") }, { id: "top", name: T("Top Rated") }, { id: "mylist", name: T("My List") }];
+            chips = [{ id: "recent", name: T("New") }, { id: "top", name: T("Top Rated") }, { id: "mylist", name: T("My List") }];
             if (D.recentlyWatched(key).length) chips.push({ id: "watched", name: T("Recently Watched") });
             var cur = TV.pref(key + "Cat"), here = inList(cur) ? nameOf(cur) : "";
             chips.push({ id: "genres", name: here || (genreList && genreList.length ? T("Genres") : T("Categories")) });
+            chips.push({ id: "sort", name: sortName });
             if (!genreList) TV.meta.genres(kind === "movies" ? "movie" : "tv").then(function (l) { genreList = l; if (visible) { var keep = chips[chipIndex] && chips[chipIndex].id; buildChips(); selectChip(keep); paintChips(); } });
             chipStrip.innerHTML = "";
             chipEls = chips.map(function (c) {
@@ -70,8 +71,10 @@
         }
         function selectChip(want) {
             if (inList(want)) want = "genres";                 // a genre or a category: its chip is the list's
-            chipIndex = 1;                                     // by default New, never Sort
-            for (var i = 0; i < chips.length; i++) if (chips[i].id === want && want !== "sort") { chipIndex = i; break; }
+            // Find chips by identity, not by their position in the row.
+            chipIndex = 0;
+            for (var i = 0; i < chips.length; i++) if (chips[i].id === "recent") { chipIndex = i; break; }
+            for (var j = 0; j < chips.length; j++) if (chips[j].id === want) { chipIndex = j; break; }
         }
         /* The list: the genres, then the provider's categories (by country when there are many, as in Live TV) */
         function openGenres() {
@@ -91,7 +94,7 @@
             }).concat([{ label: T("Provider's Categories"), icon: "list", focus: inList(cur) && !mine, run: provider }]));
         }
 
-        /* Sort (first chip): the same titles in another order, for every category. Remembered for Movies and Series apart. */
+        /* Sort: the same titles in another order, for every category. Remembered for Movies and Series apart. */
         function sortNow() { var s = TV.pref(key + "Sort"); return s && s !== "default" ? s : "default"; }
         function sorted(list) {
             var how = sortNow();
@@ -113,7 +116,7 @@
             TV.menu(T("Sort By"), SORTS.map(function (s) {
                 return { label: s[1], check: s[0] === cur, run: function () {
                     TV.setPref(key + "Sort", s[0]);
-                    buildChips(); chipIndex = 0;
+                    buildChips(); selectChip("sort");
                     load(catId); zone = "chips"; grid.setActive(false); paintChips();
                 } };
             }));
