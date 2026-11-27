@@ -586,7 +586,7 @@
                 if (infoFor === cards.current()) showInfo(cards.current());
             }, 500);
         },
-        /* Back: deep in a list, to its first channel; there, to All Channels; then out. */
+        /* Back: return to the first channel, then the top navigation; keep the selected category. */
         backHandled: function () {
             if (emptyMode) return false;
             if (zone === "chips") {
@@ -594,10 +594,7 @@
                 chipIndex = selectedChip(); zone = "cards"; cards.setActive(true); paintChips(); return true;
             }
             if (cards.items.length && cards.index > 0) { cards.focus(0); TV.sound.tick(); return true; }
-            var all = categoryIndex("all");
-            if (all >= 0 && catIndex !== all) {
-                chooseCategory(all); TV.sound.tick(); return true;
-            }
+            // Let the shell return focus to the tabs without changing the category.
             return false;
         },
         playChannel: function (ch) { fullScreen(ch); }
