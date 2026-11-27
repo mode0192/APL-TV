@@ -24,18 +24,27 @@
 /* ---------- 2. brighter ---------- */
 :root {
     --dim: rgba(255,255,255,0.80); --faint: rgba(255,255,255,0.62);
-    /* Share the Movies background with Home's opaque content surface. */
+    /* Share the Movies/Series background and dark tint across page-edge shades. */
     --browse-backdrop: radial-gradient(120% 100% at 20% 0%, #2a3550 0%, #161c2b 48%, #0d1018 100%);
-    --browse-scrim: linear-gradient(180deg, rgba(10,13,20,0.55) 0%, rgba(10,13,20,0.72) 50%, rgba(10,13,20,0.86) 100%);
+    --browse-shade-rgb: 10,13,20;
+    --browse-scrim: linear-gradient(180deg, rgba(var(--browse-shade-rgb),0.55) 0%, rgba(var(--browse-shade-rgb),0.72) 50%, rgba(var(--browse-shade-rgb),0.86) 100%);
 }
 .bg { background: var(--browse-backdrop); }
 .bg.is-dark .bg__scrim { background: var(--browse-scrim); }
+/* Keep the same tint before Live TV/Guide video starts. Dark empty states
+   continue to use the Movies/Series scrim above. */
+.in-live .bg:not(.is-dark) .bg__scrim,
+.in-guide .bg:not(.is-dark) .bg__scrim {
+    background:
+        linear-gradient(90deg, rgba(var(--browse-shade-rgb),0.92) 0%, rgba(var(--browse-shade-rgb),0.70) 35%, rgba(var(--browse-shade-rgb),0.15) 70%, rgba(var(--browse-shade-rgb),0.05) 100%),
+        linear-gradient(180deg, rgba(var(--browse-shade-rgb),0.35) 0%, rgba(var(--browse-shade-rgb),0) 22%, rgba(var(--browse-shade-rgb),0) 50%, rgba(var(--browse-shade-rgb),0.85) 78%, rgb(var(--browse-shade-rgb)) 100%);
+}
 /* Home's left and top shade stays fixed behind the featured artwork,
    even while the rows are scrolling. */
 .in-home .bg .bg__scrim {
     background:
-        linear-gradient(90deg, rgba(6,7,11,0.92) 0%, rgba(6,7,11,0.70) 35%, rgba(6,7,11,0.15) 70%, rgba(6,7,11,0.05) 100%),
-        linear-gradient(180deg, rgba(6,7,11,0.35) 0%, rgba(6,7,11,0) 22%);
+        linear-gradient(90deg, rgba(var(--browse-shade-rgb),0.92) 0%, rgba(var(--browse-shade-rgb),0.70) 35%, rgba(var(--browse-shade-rgb),0.15) 70%, rgba(var(--browse-shade-rgb),0.05) 100%),
+        linear-gradient(180deg, rgba(var(--browse-shade-rgb),0.35) 0%, rgba(var(--browse-shade-rgb),0) 22%);
 }
 /* The background moves with Home's rows. A 480px eased fade reaches full
    opacity at the first row; the opaque surface continues beyond the last.
@@ -94,8 +103,8 @@
    The channel plays full screen behind the interface; its programme in large at the top left;
    categories and channel cards on clear glass at the bottom; what comes next below. */
 .lv__scrim { position: absolute; top: 0; right: 0; bottom: 0; left: 0;
-    background: linear-gradient(90deg, rgba(0,0,0,0.62) 0%, rgba(0,0,0,0.25) 42%, rgba(0,0,0,0) 65%),
-                linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0) 20%, rgba(0,0,0,0) 40%, rgba(0,0,0,0.55) 58%, rgba(0,0,0,0.86) 78%, rgba(0,0,0,0.92) 100%); }
+    background: linear-gradient(90deg, rgba(var(--browse-shade-rgb),0.62) 0%, rgba(var(--browse-shade-rgb),0.25) 42%, rgba(var(--browse-shade-rgb),0) 65%),
+                linear-gradient(180deg, rgba(var(--browse-shade-rgb),0.45) 0%, rgba(var(--browse-shade-rgb),0) 20%, rgba(var(--browse-shade-rgb),0) 40%, rgba(var(--browse-shade-rgb),0.55) 58%, rgba(var(--browse-shade-rgb),0.86) 78%, rgba(var(--browse-shade-rgb),0.92) 100%); }
 .lv__wait { position: absolute; left: 0; right: 0; top: 300px; display: flex; justify-content: center; }
 .lv__wait.is-hidden { display: none; }
 .lv__hero { position: absolute; left: 96px; top: 150px; width: 1100px; }
@@ -151,8 +160,8 @@
 /* ---------- the guide over the picture: the channel plays behind, the grid sits on clear glass ---------- */
 .guide__hole { display: none; }
 .guide__shade { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 0;
-    background: linear-gradient(90deg, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0.2) 45%, rgba(0,0,0,0) 70%),
-                linear-gradient(180deg, rgba(0,0,0,0.4) 0%, rgba(0,0,0,0) 18%, rgba(0,0,0,0.55) 38%, rgba(5,7,12,0.86) 48%, rgba(5,7,12,0.92) 100%); }
+    background: linear-gradient(90deg, rgba(var(--browse-shade-rgb),0.6) 0%, rgba(var(--browse-shade-rgb),0.2) 45%, rgba(var(--browse-shade-rgb),0) 70%),
+                linear-gradient(180deg, rgba(var(--browse-shade-rgb),0.4) 0%, rgba(var(--browse-shade-rgb),0) 18%, rgba(var(--browse-shade-rgb),0.55) 38%, rgba(var(--browse-shade-rgb),0.86) 48%, rgba(var(--browse-shade-rgb),0.92) 100%); }
 .grow__ch { background: rgba(255,255,255,0.14); }
 .grow__ch.is-current { background: rgba(255,255,255,0.26); }
 .gcell { background: rgba(255,255,255,0.13); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.08); transition: none; }
@@ -180,7 +189,7 @@
    Shadows and the light sheen change at once (drawn once into the card's own layer): only the scale
    and the slide move. The heavy work (programme info, spare cards, pictures, backdrop) waits until the
    move is over (TV.calm). */
-:root { --zoom: cubic-bezier(0.22, 1.18, 0.42, 1); --glide: cubic-bezier(0.25, 1, 0.5, 1); --art-focus-ring: inset 0 0 0 3px rgba(255,255,255,1); }
+:root { --zoom: cubic-bezier(0.22, 1.18, 0.42, 1); --glide: cubic-bezier(0.25, 1, 0.5, 1); --art-focus-ring: inset 0 0 0 3px rgba(255,255,255,0.95); }
 
 /* Big text without blurred text shadows (they would be drawn again whenever the text changes) */
 .lv__title, .lv__desc, .hero__title, .hero__desc, .osd__clock, .detail__title { text-shadow: none; }
