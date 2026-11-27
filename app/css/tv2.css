@@ -183,6 +183,11 @@
    pushes the rows below further down instead of running under them. The seasons row peeks at the bottom. */
 .detail__main { height: auto; min-height: 870px; padding: 140px 96px 30px; box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; }
 .detail__main > :first-child { margin-top: auto; }
+/* Movie overview: one complete screen, with equal 96px left/bottom insets.
+   Keep the action row at the bottom; the additional content remains below. */
+.detail__main--movie { min-height: 1080px; padding: 96px; }
+.detail__main--movie .detail__btns { margin-bottom: 0; }
+.detail__main--movie .detail__people { margin-bottom: 24px; }
 .detail__title { margin-bottom: 20px; }
 .detail__logo { margin-bottom: 22px; }
 .detail__meta { margin-bottom: 16px; }
