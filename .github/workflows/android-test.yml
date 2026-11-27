@@ -24,6 +24,31 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Restore dedicated test signing key
+        env:
+          APL_TEST_SIGNING: ${{ secrets.APL_TEST_SIGNING }}
+        run: |
+          python3 - <<'PY'
+          import os, json, base64
+          from pathlib import Path
+
+          raw = os.environ.get("APL_TEST_SIGNING", "")
+          if not raw:
+              raise SystemExit("Missing APL_TEST_SIGNING repository secret. Add the dedicated test signing secret before rerunning this job.")
+          try:
+              secret = json.loads(raw)
+              key = base64.b64decode(secret["keystore"], validate=True)
+              password = secret["password"]
+              if not key or not isinstance(password, str) or not password or "\n" in password or "\r" in password:
+                  raise ValueError()
+          except (ValueError, TypeError, KeyError):
+              raise SystemExit("Invalid APL_TEST_SIGNING secret. Restore the original test signing secret; do not generate a replacement.")
+          os.umask(0o077)
+          folder = Path(os.environ["RUNNER_TEMP"]) / "apltv-test-key"
+          folder.mkdir(mode=0o700, exist_ok=False)
+          (folder / "android-release.jks").write_bytes(key)
+          (folder / "android-release.txt").write_text(password, encoding="utf-8")
+          PY
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
@@ -45,6 +70,8 @@ jobs:
                   raise SystemExit(f"Unexpected source: {path}: {before}")
               p.write_text(s.replace(before, after), encoding="utf-8")
           replace("android/app/build.gradle", 'applicationId "com.knikt.apltv"', 'applicationId "com.knikt.apltv.test"')
+          # Test builds use increasing version codes; the production app is unchanged.
+          replace("android/app/build.gradle", 'versionCode parts[0] * 10000 + parts[1] * 100 + parts[2]', 'versionCode ' + str(100000 + int(os.environ["GITHUB_RUN_NUMBER"])))
           replace("android/app/src/main/AndroidManifest.xml", 'android:label="APL TV"', 'android:label="APL TV Test"')
           replace("android/app/src/main/AndroidManifest.xml", 'android:authorities="com.knikt.apltv.shelf"', 'android:authorities="com.knikt.apltv.test.shelf"')
           replace("app/js/core.js", 'autoUpdate: true', 'autoUpdate: false')
@@ -58,10 +85,12 @@ jobs:
           GRADLE: gradle
           APL_KEYSTORE_DIR: ${{ runner.temp }}/apltv-test-key
         run: |
-          # Test-only key, generated on the runner, never published or reused for releases.
-          python3 tools/make-android.py --release --new-key
+          # Never generate a new key on CI. Missing key material must fail the build.
+          python3 tools/make-android.py --release
           mv dist/apl-tv-v*-android.apk dist/APL-TV-Test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/APL-TV-Test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/APL-TV-Test.apk > "$RUNNER_TEMP/apltv-test-cert.txt"
+          # Refuse to publish an APK with a different signing identity.
+          grep -Fxq 'Signer #1 certificate SHA-256 digest: b068080bd3d5ccf1f3b2b987aaf4f6b10b598472911fa80ac658fcd8fe811f15' "$RUNNER_TEMP/apltv-test-cert.txt" || { echo "Unexpected APK signing certificate; restore the original test key."; exit 1; }
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/APL-TV-Test.apk | grep "^package: name='com.knikt.apltv.test'"
           (cd dist && sha256sum APL-TV-Test.apk > SHA256SUMS-test.txt)
       - uses: actions/upload-artifact@v4
@@ -71,3 +100,6 @@ jobs:
             dist/APL-TV-Test.apk
             dist/SHA256SUMS-test.txt
           if-no-files-found: error
+      - name: Remove temporary signing files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/apltv-test-key"
