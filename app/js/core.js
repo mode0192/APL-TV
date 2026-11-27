@@ -14,6 +14,14 @@
     TV.WEBOS = !TV.TIZEN && !!(global.PalmSystem || global.PalmServiceBridge || global.webOSSystem);
     TV.ANDROID = !TV.TIZEN && !TV.WEBOS && !!global.APLAndroid;      // the Android app (android/), js/android.js
     TV.PREVIEW = !TV.TIZEN && !TV.WEBOS && !TV.ANDROID;
+    // Native detection avoids mistaking an Android TV remote for a touchscreen.
+    TV.ANDROID_TOUCH = TV.ANDROID && (function () {
+        try {
+            if (typeof global.APLAndroid.touchDevice === "function") return !!global.APLAndroid.touchDevice();
+        } catch (e) {}
+        return !!(global.navigator && global.navigator.maxTouchPoints > 0);
+    })();
+    if (TV.ANDROID_TOUCH) document.documentElement.classList.add("android-touch");
     TV.PLATFORM = TV.TIZEN ? "tizen" : TV.WEBOS ? "webos" : TV.ANDROID ? "android" : "preview";
     /* A device with little memory (a Fire TV Stick has 1 GB for everything, 0.2 free while a channel plays): the page
        was stopped by Android when the playlist's refresh came on top of the video and the guides. TV.LOW_RAM is what the

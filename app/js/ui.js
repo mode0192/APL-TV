@@ -715,15 +715,22 @@
             global.__aplTyped = function (v) { if (finished) return; inp.value = String(v || ""); onInput(); };
             // OK on the keyboard's Done: its key up may still reach the page, which must not open a result
             global.__aplTypeEnd = function (keep, v) { if (finished) return; inp.value = String(v || ""); if (TV.swallowEnter) TV.swallowEnter(); finish(keep, true); };
-            try { global.APLAndroid.typeText(before, o.secret ? "secret" : (o.url ? "url" : "text")); return; }
+            try {
+                var kind = o.secret ? "secret" : (o.url ? "url" : "text");
+                if (typeof global.APLAndroid.typeTextLabeled === "function") global.APLAndroid.typeTextLabeled(before, kind, String(o.label || ""));
+                else global.APLAndroid.typeText(before, kind);
+                return;
+            }
             catch (e) { nat = false; global.__aplTyped = global.__aplTypeEnd = null; }
         }
         inp.addEventListener("keydown", onKey);
         inp.addEventListener("input", onInput);
-        setTimeout(function () { inp.addEventListener("blur", onBlur); }, 300);
+        setTimeout(function () { if (!finished) inp.addEventListener("blur", onBlur); }, 300);
         // Android: the keys go to the keyboard while typing, and the keyboard is asked to open
+        // On older mobile APKs, request HTML focus in the original tap gesture.
+        if (TV.ANDROID_TOUCH) { try { inp.focus(); } catch (e) {} }
         if (TV.ANDROID) { try { global.APLAndroid.editing(true); } catch (e) {} }
-        setTimeout(function () { try { inp.focus(); if (inp.setSelectionRange) inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {} }, 30);
+        setTimeout(function () { if (finished) return; try { inp.focus(); if (inp.setSelectionRange) inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {} }, 30);
     };
 
     /* A short text typed with the screen's keyboard, shown in a box while you type (a group's name...) */
@@ -739,7 +746,7 @@
         box.appendChild(el("p", "alert__msg", esc(T("Type it with the keyboard, then OK."))));
         root.appendChild(box);
         root.classList.add("is-open");
-        TV.editText({ value: o.value || "", onInput: show,
+        TV.editText({ value: o.value || "", label: o.title, onInput: show,
             onDone: function (v) { root.classList.remove("is-open"); v = String(v || "").trim(); if (v && o.onDone) o.onDone(v); },
             onCancel: function () { root.classList.remove("is-open"); } });
     };

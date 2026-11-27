@@ -39,6 +39,14 @@
         page.appendChild(e);
         heroNav = new TV.Nav({ onSelect: function (i) { if (i === 0) TV.setup.phone(); else if (i === 1) TV.setup.remote(); else TV.setup.media(); } });
         heroNav.setTiles([b1, b2, b3]);
+        if (TV.ANDROID_TOUCH) [b1, b2, b3].forEach(function (button, i) {
+            button.addEventListener("click", function () {
+                if (!visible || TV.topNav() !== TV.shell.screen || !heroNav || heroNav.tiles[i] !== button) return;
+                if (TV.shell.focusOn() !== "view") TV.shell.toView();
+                heroNav.focus(i);
+                heroNav.ok();
+            });
+        });
         heroNav.blur();
         strips = [];
         TV.bg("");

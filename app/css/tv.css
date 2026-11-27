@@ -106,6 +106,11 @@ body.is-preview { cursor: default; }
 .is-webos .status { will-change: transform; }                       /* LG: the minute changing paints only the clock, not the bar */
 .status__net { display: flex; align-items: center; margin-right: 14px; opacity: .85; }
 .status__net.is-off { color: #ff453a; opacity: 1; }
+/* Only touch Android devices need pointer access to the TV navigation bar. */
+.android-touch .tabs { pointer-events: auto; }
+.android-touch .top.is-hidden .tabs, .android-touch .in-rows .tabs,
+.android-touch .in-results .tabs, .android-touch .is-fullscreen .tabs,
+.android-touch .has-video:not(.in-live):not(.in-guide) .tabs { pointer-events: none; }
 
 /* ===================== VIEWS ===================== */
 .views { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 5; }
@@ -457,6 +462,11 @@ body.is-preview { cursor: default; }
 .srow.is-focused.srow--danger { color: #ff3b30; }
 .srow.is-editing { background: #fff; color: var(--focus-fg); box-shadow: 0 0 0 4px var(--blue), 0 16px 36px rgba(0,0,0,0.3); }
 .srow.is-editing .srow__value { color: var(--focus-fg); }
+/* An active-field cue for TV keyboards; phones have a genuine native caret. */
+.srow.is-editing .srow__value::after {
+    content: ""; display: inline-block; width: 3px; height: 1em; margin-left: 4px;
+    background: var(--blue); vertical-align: -0.12em;
+}
 
 /* QR code page */
 .qr { position: absolute; left: 160px; top: 200px; width: 640px; display: flex; flex-direction: column; align-items: center; }
