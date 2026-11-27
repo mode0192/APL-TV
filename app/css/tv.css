@@ -395,6 +395,8 @@ body.is-preview { cursor: default; }
 .osd__txt { flex: 1; min-width: 0; }
 .osd__ch { display: flex; align-items: center; gap: 14px; font-size: 25px; font-weight: 600; color: var(--dim); margin-bottom: 8px; }
 .osd__ch b { color: #fff; font-weight: 700; }
+/* With no programme or timeshift details, center the single channel line. */
+.osd__txt > .osd__ch:last-child { margin-bottom: 0; }
 .osd__title { font-size: 40px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 14px; }
 .osd__time { display: flex; align-items: center; gap: 20px; font-size: 22px; color: var(--dim); }
 .osd__time .bar { flex: 1; height: 8px; border-radius: 4px; }
