@@ -114,7 +114,7 @@
    Shadows and the light sheen change at once (drawn once into the card's own layer): only the scale
    and the slide move. The heavy work (programme info, spare cards, pictures, backdrop) waits until the
    move is over (TV.calm). */
-:root { --zoom: cubic-bezier(0.22, 1.18, 0.42, 1); --glide: cubic-bezier(0.25, 1, 0.5, 1); --art-focus-ring: inset 0 0 0 3px rgba(255,255,255,0.72); }
+:root { --zoom: cubic-bezier(0.22, 1.18, 0.42, 1); --glide: cubic-bezier(0.25, 1, 0.5, 1); --art-focus-ring: inset 0 0 0 3px rgba(255,255,255,0.90); }
 
 /* Big text without blurred text shadows (they would be drawn again whenever the text changes) */
 .lv__title, .lv__desc, .hero__title, .hero__desc, .osd__clock, .detail__title { text-shadow: none; }
