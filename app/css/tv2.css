@@ -48,7 +48,8 @@
 .lv__logo { height: 76px; width: 220px; background: left center / contain no-repeat; display: flex; align-items: center; font-size: 40px; font-weight: 700; }
 /* No logo: the channel's title and its badges share a single flexible row.
    Long titles can wrap without shrinking the LIVE badge or channel number. */
-.lv__brand--text { height: auto; min-height: 76px; }
+.lv__brand--text { height: auto; min-height: 76px; justify-content: flex-start; column-gap: 12px; }
+.no-gap .lv__brand.lv__brand--text > * + * { margin-left: 12px; }
 .lv__brand--text .lv__channel-title { flex: 0 1 auto; min-width: 0; margin-bottom: 0; overflow-wrap: break-word; word-wrap: break-word; }
 .lv__brand--text > .badge { flex-shrink: 0; }
 .lv__brand--text > span:last-child { flex-shrink: 0; }
