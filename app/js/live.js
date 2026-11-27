@@ -522,7 +522,7 @@
             document.body.classList.remove("in-live");
             if (!TV.osd.isOpen() && !TV.multiview.isOpen()) { TV.player.stop(); playing = null; }
         },
-        enter: function () { if (emptyMode) return; chipIndex = selectedChip(); zone = cards.items.length ? "cards" : "chips"; cards.setActive(zone === "cards"); paintChips(); schedulePreview(cards.current()); },
+        enter: function (from) { if (emptyMode) return; chipIndex = selectedChip(); zone = from !== "down" && cards.items.length ? "cards" : "chips"; cards.setActive(zone === "cards"); paintChips(); schedulePreview(cards.current()); },
         blur: function () { if (emptyMode) return; cards.setActive(false); paintChips(); },
         key: function (code) {
             var K = TV.KEY, d = TV.digit(code);

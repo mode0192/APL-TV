@@ -220,7 +220,7 @@
             document.body.classList.remove("in-guide");
             if (!TV.osd.isOpen() && !TV.multiview.isOpen()) { TV.player.stop(); playingId = null; }
         },
-        enter: function () { zone = "grid"; if (emptyMode) return; markFocus(); schedulePreview(); },
+        enter: function (from) { zone = from === "down" ? "cat" : "grid"; if (emptyMode) return; markFocus(); schedulePreview(); },
         blur: function () { if (!emptyMode) markFocus(); },
         key: function (code) {
             var K = TV.KEY;

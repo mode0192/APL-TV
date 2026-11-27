@@ -1,8 +1,8 @@
 /* ============================================================
    app.js: start-up and the tab bar.
    Tabs at the top, tvOS style: Home, Live TV, Guide, Movies, Series,
-   Search, Settings. ▼ goes into the page, ▲ at its top comes back to the
-   tabs. Back: from a page to its tab, from a tab to Home, from Home asks
+   Search, Settings. Down enters the page's filter bar; OK enters its content.
+   Up at the top of a page comes back to the tabs. Back: from a page to its tab, from a tab to Home, from Home asks
    whether to quit.
    APL Launcher (or anything) can open a channel directly:
    app control data  channel=<channel id>  or  play=last.
@@ -75,10 +75,10 @@
         paintTabs();
         TV.$("top").classList.remove("is-hidden");
     }
-    function toView() {
+    function toView(from) {
         focusOn = "view";
         paintTabs();
-        viewOf(current).enter();
+        viewOf(current).enter(from);
     }
     function toTabs() {
         focusOn = "tabs";
@@ -99,7 +99,7 @@
                     switchTimer = setTimeout(function () { go(TABS[tabIndex].id); }, 110);
                     return;
                 }
-                if (code === K.DOWN) { clearTimeout(switchTimer); if (current !== TABS[tabIndex].id) go(TABS[tabIndex].id); TV.sound.tick(); toView(); return; }
+                if (code === K.DOWN) { clearTimeout(switchTimer); if (current !== TABS[tabIndex].id) go(TABS[tabIndex].id); TV.sound.tick(); toView("down"); return; }
                 if (TV.isBack(code)) { if (current !== "home") go("home"); else askQuit(); return; }
                 if (TV.digit(code) >= 0 || code === K.CH_UP || code === K.CH_DOWN) { go("live", true); viewOf("live").key(code); return; }
                 return;
@@ -114,7 +114,7 @@
             if (!handled && code === K.UP) { TV.sound.tick(); toTabs(); }
         },
         ok: function () {
-            if (focusOn === "tabs") { clearTimeout(switchTimer); if (current !== TABS[tabIndex].id) go(TABS[tabIndex].id); toView(); return; }
+            if (focusOn === "tabs") { clearTimeout(switchTimer); if (current !== TABS[tabIndex].id) go(TABS[tabIndex].id); toView("ok"); return; }
             viewOf(current).ok();
         },
         canHold: function () { var v = viewOf(current); return focusOn === "view" && !!v.longOk && (!v.canHold || v.canHold()); },
