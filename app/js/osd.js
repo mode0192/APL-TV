@@ -6,7 +6,7 @@
    bar shown, ▶ goes to the Subtitles and Audio buttons.
    Movies and episodes: the title at the bottom left, the timeline, the
    Subtitles and Audio buttons above it on the right (▲), Previous and
-   Next episode under it (▼). ◀ ▶ on the timeline: the picture pauses and
+   Next episode or Start Over on the right, Play/Pause on the left (▼). ◀ ▶ on the timeline: the picture pauses and
    a cursor moves (10 s a press, faster when held); it jumps there when
    you stop, or at once with OK; Back cancels. 0-9 jump to 0-90 %.
    Subtitles: the video's own, or OpenSubtitles (never chosen by itself),
@@ -1059,7 +1059,7 @@
     /* The bar, built once per video; a press only changes what moved */
     var vb = null;
     function vodTabs() {
-        var t = [];
+        var t = [{ id: "play" }];
         if (vod.ep) {
             if (vod.prev) t.push({ id: "prev", label: T("Previous Episode"), icon: "back10" });
             if (vod.next) t.push({ id: "next", label: T("Next Episode"), icon: "fwd10" });
@@ -1071,12 +1071,15 @@
         bar.innerHTML = "<div class='pv'><div class='pv__top'><div class='pv__titles'><div class='pv__subline'><span class='pv__age'></span><span class='pv__sub'></span></div><div class='pv__title'></div></div>" +
             "<div class='pv__icons'>" + kinds.map(function (k) { return "<div class='pv__btn'>" + TV.icon(BTN_ICON[k], 30) + "</div>"; }).join("") + "</div></div>" +
             "<div class='osd__seek'><div class='bar'><i></i><em></em><b class='osd__bubble'><span></span><small></small></b><u></u></div></div>" +
-            "<div class='pv__times'><span class='osd__now'></span><span class='pv__pp'></span><span class='pv__end'></span><span class='osd__left'></span></div>" +
-            "<div class='pv__tabs'>" + tabs.map(function (t) { return "<div class='pv__tab'>" + esc(t.label) + "</div>"; }).join("") + "</div></div>";
+            "<div class='pv__times'><span class='osd__now'></span><span class='pv__end'></span><span class='osd__left'></span></div>" +
+            "<div class='pv__tabs'>" + tabs.map(function (t) {
+                return t.id === "play" ? "<div class='pv__btn pv__play pv__control' role='button'></div>" :
+                    "<div class='pv__tab pv__control'>" + esc(t.label) + "</div>";
+            }).join("") + "</div></div>";
         var q = function (s) { return bar.querySelector(s); };
-        vb = { root: bar.firstChild, age: q(".pv__age"), pp: q(".pv__pp"), title: q(".pv__title"), sub: q(".pv__sub"), now: q(".osd__now"), left: q(".osd__left"), end: q(".pv__end"),
+        vb = { root: bar.firstChild, age: q(".pv__age"), play: q(".pv__play"), title: q(".pv__title"), sub: q(".pv__sub"), now: q(".osd__now"), left: q(".osd__left"), end: q(".pv__end"),
                fill: q(".bar i"), range: q(".bar em"), bubble: q(".osd__bubble"), bt: q(".osd__bubble span"), bd: q(".osd__bubble small"), dot: q(".bar u"), seek: q(".osd__seek"),
-               icons: [].slice.call(bar.querySelectorAll(".pv__btn")), tabs: [].slice.call(bar.querySelectorAll(".pv__tab")), tabDefs: tabs, kinds: kinds, last: {} };
+               icons: [].slice.call(bar.querySelectorAll(".pv__icons .pv__btn")), tabs: [].slice.call(bar.querySelectorAll(".pv__tabs .pv__control")), tabDefs: tabs, kinds: kinds, last: {} };
         vb.title.textContent = vod.title;
         vb.sub.textContent = vod.sub || "";
         vb.age.innerHTML = vod.age || "";
@@ -1087,7 +1090,10 @@
         if (!vb || vb.root.parentNode !== bar) buildVodBar();
         var dur = TV.player.duration(), now = TV.player.position(), paused = TV.player.state() === "PAUSED";
         var pos = scrub ? scrub.target : now, pct = dur ? TV.clamp(pos / dur, 0, 1) * 100 : 0, nowPct = dur ? TV.clamp(now / dur, 0, 1) * 100 : 0;
-        put("pp", paused, function (p) { vb.pp.innerHTML = p ? TV.icon("pause", 22) : ""; });
+        put("play", paused, function (p) {
+            vb.play.innerHTML = TV.icon(p ? "play" : "pause", 38);
+            vb.play.setAttribute("aria-label", p ? T("Play") : T("Pause"));
+        });
         put("now", TV.duration(pos), function (t) { vb.now.textContent = t; });
         put("left", "-" + TV.duration(Math.max(0, dur - pos)), function (t) { vb.left.textContent = t; });
         put("end", dur ? T("ends at {t}", { t: TV.hhmm(Date.now() + (dur - pos) * 1000) }) : "", function (t) { vb.end.textContent = t; });
@@ -1337,7 +1343,7 @@
                 if (shown && !scrub) { zone = "icons"; iconIndex = 0; TV.sound.tick(); drawVod(); show(0); return; }
                 drawVod(); show(); return;
             case K.DOWN:
-                if (shown && !scrub && vb && vb.tabs.length) { zone = "tabs"; tabIndex = vod.next && vod.prev ? 1 : 0; TV.sound.tick(); drawVod(); show(0); return; }
+                if (shown && !scrub && vb && vb.tabs.length) { zone = "tabs"; tabIndex = 0; TV.sound.tick(); drawVod(); show(0); return; }
                 drawVod(); show(); return;
             case K.INFO: drawVod(); show(); return;
             case K.PLAY: TV.player.resume(); drawVod(); show(); return;
@@ -1376,7 +1382,8 @@
             if (zone === "icons") { openPop((vb && vb.kinds[iconIndex]) || "subs"); return; }
             if (zone === "tabs") {
                 var t = vb.tabDefs[tabIndex];
-                if (t && t.id === "prev") goEpisode(vod.prev);
+                if (t && t.id === "play") { TV.player.toggle(); drawVod(); show(0); }
+                else if (t && t.id === "prev") goEpisode(vod.prev);
                 else if (t && t.id === "next") goEpisode(vod.next);
                 else if (t && t.id === "restart") { TV.player.seekTo(0); zone = "track"; drawVod(); show(); }
                 return;

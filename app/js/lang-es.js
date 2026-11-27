@@ -378,6 +378,7 @@ window.TV_LANG_ES = {
     "{n} min left": "Quedan {n} min",
     "Resume": "Reanudar",
     "Start Over": "Desde el principio",
+    "Pause": "Pausa",
     "Play": "Reproducir",
     "Resume S{s} E{e}": "Reanudar T{s} E{e}",
     "Play S{s} E{e}": "Reproducir T{s} E{e}",

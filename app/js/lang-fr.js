@@ -351,6 +351,7 @@ window.TV_LANG_FR = {
     "{n} min left": "Encore {n} min",
     "Resume": "Reprendre",
     "Start Over": "Depuis le début",
+    "Pause": "Pause",
     "Play": "Lecture",
     "Resume S{s} E{e}": "Reprendre S{s} É{e}",
     "Play S{s} E{e}": "Lecture S{s} É{e}",
