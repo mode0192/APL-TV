@@ -25,7 +25,7 @@
             gridClip = el("div", "vod__grid");
             countEl = el("div", "vod__count");
             root.appendChild(chipsEl); root.appendChild(gridClip); root.appendChild(countEl);
-            grid = new TV.Grid({ clip: gridClip, cols: 7, cw: 256, ch: 444, viewH: 820, make: TV.card.poster, onFocus: function (i, it) { bgFor(it); } });
+            grid = new TV.Grid({ clip: gridClip, cols: 7, wrapRows: true, cw: 256, ch: 444, viewH: 820, make: TV.card.poster, onFocus: function (i, it) { bgFor(it); } });
         }
         var bgFor = TV.debounce(function (it) {
             return;                                     // fixed backdrop in the grid: smoother on the screen
