@@ -38,6 +38,10 @@
            vertical list, like Live TV's Categories (a row of 30 chips to scroll through was too long). The chip shows
            the genre or category you are on. */
         function inList(id) { return !!id && ["sort", "recent", "top", "mylist", "watched", "genres"].indexOf(String(id)) < 0; }
+        function automaticGroups() { return TV.pref("autoCategoryGroups") !== false; }
+        function categorySelection(id) {
+            return !automaticGroups() && String(id).indexOf("g:") === 0 ? "all" : id;
+        }
         // one of the provider's categories of THIS kind (a movie category and a series one can share their number)
         function catIn(id) {
             var cat = D.catalog(), l = cat ? cat[key].cats : [];
@@ -51,14 +55,14 @@
             return c && c.name ? c.name : "";
         }
         // a category that is still there and shown (a genre always is; one of the provider's may have gone or been hidden)
-        function exists(id) { var c; return !inList(id) || String(id).indexOf("g:") === 0 || id === "all" || !!((c = catIn(id)) && c.name && !c.off); }
+        function exists(id) { var c; return !inList(id) || (automaticGroups() && String(id).indexOf("g:") === 0) || id === "all" || !!((c = catIn(id)) && c.name && !c.off); }
         function buildChips() {
             var sort = sortNow(), sortName = sort === "default" ? T("Sort") : SORTS.filter(function (s) { return s[0] === sort; })[0][1];
             chips = [{ id: "sort", name: sortName }, { id: "recent", name: T("New") }, { id: "top", name: T("Top Rated") }, { id: "mylist", name: T("My List") }];
             if (D.recentlyWatched(key).length) chips.push({ id: "watched", name: T("Recently Watched") });
-            var cur = TV.pref(key + "Cat"), here = inList(cur) ? nameOf(cur) : "";
-            chips.push({ id: "genres", name: here || (genreList && genreList.length ? T("Genres") : T("Categories")) });
-            if (!genreList) TV.meta.genres(kind === "movies" ? "movie" : "tv").then(function (l) { genreList = l; if (visible) { var keep = chips[chipIndex] && chips[chipIndex].id; buildChips(); selectChip(keep); paintChips(); } });
+            var cur = categorySelection(TV.pref(key + "Cat")), here = inList(cur) ? nameOf(cur) : "";
+            chips.push({ id: "genres", name: here || (automaticGroups() && genreList && genreList.length ? T("Genres") : T("Categories")) });
+            if (automaticGroups() && !genreList) TV.meta.genres(kind === "movies" ? "movie" : "tv").then(function (l) { genreList = l; if (visible && automaticGroups() && D.catalog() && D.sources().length) { var keep = chips[chipIndex] && chips[chipIndex].id; buildChips(); selectChip(keep); paintChips(); } });
             chipStrip.innerHTML = "";
             chipEls = chips.map(function (c) {
                 var e = el("div", "chip" + (c.id === "sort" && sort !== "default" ? " is-on" : ""),
@@ -66,7 +70,7 @@
                 chipStrip.appendChild(e);
                 return e;
             });
-            selectChip(TV.pref(key + "Cat") || "recent");
+            selectChip(categorySelection(TV.pref(key + "Cat")) || "recent");
         }
         function selectChip(want) {
             if (inList(want)) want = "genres";                 // a genre or a category: its chip is the list's
@@ -75,15 +79,15 @@
         }
         /* The list: the genres, then the provider's categories (by country when there are many, as in Live TV) */
         function openGenres() {
-            var cur = catId;
+            var cur = categorySelection(catId);
             function pick(id) {
                 load(id); buildChips(); paintChips();
                 if (grid.items.length) { zone = "grid"; grid.setActive(true); paintChips(); }
             }
             function provider() {
-                TV.live.pickCategory(cur, function (c) { pick(c.id); }, [{ id: "all", name: T("All") }], key, T("Provider's Categories"));
+                TV.live.pickCategory(cur, function (c) { pick(c.id); }, [{ id: "all", name: T("All") }], key, T(automaticGroups() ? "Provider's Categories" : "Categories"));
             }
-            if (!genreList || !genreList.length) { provider(); return; }
+            if (!automaticGroups() || !genreList || !genreList.length) { provider(); return; }
             var mine = String(cur).indexOf("g:") === 0;
             TV.menu(T("Genres"), genreList.map(function (g) {
                 var id = "g:" + g.id;
@@ -144,6 +148,7 @@
             return id === "top" && !D.topReady(key);
         }
         function load(id, keep) {
+            id = categorySelection(id);
             keep = keep && id === catId && grid.items.length;
             if (id === "sort" || id === "genres") return;
             catId = id;
@@ -191,7 +196,7 @@
                 return;
             }
             buildChips();
-            var want = TV.pref(key + "Cat") || "recent";
+            var want = categorySelection(TV.pref(key + "Cat")) || "recent";
             load(want !== "sort" && want !== "genres" && exists(want) ? want : "recent", keep);
         }
 
@@ -254,6 +259,7 @@
             },
             invalidate: function () { dirty = true; if (visible) render(true); }
         };
+        TV.onPref(function (k) { if (k === "autoCategoryGroups") view.invalidate(); });
         D.onChange(function (w) {
             if (w === "catalog" || w === "hidden") view.invalidate();
             else if (w === "resume") { if (catId === "watched") dirty = true; else coverStale = true; }

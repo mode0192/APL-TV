@@ -75,6 +75,7 @@
         rows.push(toggleRow(T("Keep the Channel in the Guide"), "guideKeep", T("In the TV Guide, the channel you were watching keeps playing behind it while you look at the others. OK changes the channel.")));
         group("organization");
         rows.push(toggleRow(T("Sort the Categories"), "tidyCats", T("Your screen's language first, adult ones last. Off: the order of your playlist."), function () { D.rebuild(); }));
+        rows.push(toggleRow(T("Automatic Category Groups"), "autoCategoryGroups", T("Group provider categories by country, language or topic, and show app-generated genres. Off: list the provider's categories directly.")));
         rows.push(toggleRow(T("Tidy the Names"), "tidyNames", T("Country and quality tags (FR|, FHD, 4K…) taken out of the names. Off: the names of your playlist."), function () { D.rebuild(); }));
         rows.push(toggleRow(T("Group HD, FHD and 4K"), "mergeQuality", T("One line per channel, the best quality first. Hold OK on it to choose another."), function () { D.rebuild(); }));
         rows.push({ label: T("Channel Order"), value: TV.pref("chanOrder") === "az" ? T("A to Z") : T("Playlist Order"),
@@ -242,7 +243,7 @@
             { id: "playlists", title: T("Playlists"), icon: "list", desc: T("Add a Playlist") + " · " + T("Edit on Your Phone") + " · " + T("Refresh All Playlists") },
             { id: "playback", title: T("Playback"), icon: "play", desc: T("Automatic Preview") + " · " + T("Autoplay Next Episode") + " · " + T("Live Stream Format") + " · " + T("Picture Size") },
             { id: "audio", title: T("Audio & Subtitles"), icon: "speaker", desc: T("Audio Language") + " · " + T("Subtitles") + " · " + T("Subtitle Style") },
-            { id: "content", title: T("Content & Channels"), icon: "eyeOff", desc: T("Sort the Categories") + " · " + T("Channel Order") + " · " + T("Countries and Categories") + " · " + T("Hidden Titles") },
+            { id: "content", title: T("Content & Channels"), icon: "eyeOff", desc: T("Automatic Category Groups") + " · " + T("Sort the Categories") + " · " + T("Channel Order") + " · " + T("Countries and Categories") + " · " + T("Hidden Titles") },
             { id: "display", title: T("Display"), icon: "tv", desc: T("Language") + " · " + T("Interface Sounds") + " · " + T("Animations") + " · " + T("Sports Tab") },
             { id: "guide", title: T("TV Guide"), icon: "calendar", desc: T("Keep the Channel in the Guide") + " · " + T("Update the TV Guide") + " · " + T("Your Guides") },
             { id: "services", title: T("Services"), icon: "link", desc: T("TMDB Key") + " · " + T("Alexa Skill") },

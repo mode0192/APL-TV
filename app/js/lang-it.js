@@ -272,6 +272,8 @@ window.TV_LANG_IT = {
     "Category": "Categoria",
     "Categories": "Categorie",
     "Sort the Categories": "Ordina le categorie",
+    "Automatic Category Groups": "Raggruppamento automatico delle categorie",
+    "Group provider categories by country, language or topic, and show app-generated genres. Off: list the provider's categories directly.": "Raggruppa le categorie del fornitore per paese, lingua o tema e mostra i generi creati dall'app. Disattivato: mostra direttamente le categorie del fornitore.",
     "Tidy the Names": "Riordina i nomi",
     "Your screen's language first, adult ones last. Off: the order of your playlist.": "Prima la lingua del tuo schermo, quelle per adulti per ultime. Disattivato: l'ordine della tua playlist.",
     "Country and quality tags (FR|, FHD, 4K…) taken out of the names. Off: the names of your playlist.": "Tag di paese e qualità (FR|, FHD, 4K…) tolti dai nomi. Disattivato: i nomi della tua playlist.",
