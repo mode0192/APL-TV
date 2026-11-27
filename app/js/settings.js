@@ -273,7 +273,7 @@
             } };
         });
         rows.push({ label: T("Add a Guide"), acc: "chevron", icon: "plus", desc: T("The address of an XMLTV guide, .xml or .xml.gz, for example from epgshare01.online."), run: function () {
-            TV.editText({ value: "https://", url: true, onDone: function (t) {
+            TV.editText({ value: "https://", label: T("Add a Guide"), url: true, onDone: function (t) {
                 t = String(t || "").trim();
                 if (!/^https?:\/\/\S+\.\S+/i.test(t)) { TV.toast(T("The address must start with http:// or https://")); return; }
                 var l = (TV.pref("myGuides") || []).slice();
@@ -938,11 +938,13 @@
     function edit(row, o) {
         var r = row._el;
         r.classList.add("is-editing");
-        var v = r.querySelector(".srow__value");
-        TV.editText({ value: o.value, secret: o.secret, url: o.url,
-            onInput: function (t) { if (v) v.textContent = o.secret ? new Array(Math.min(t.length, 12) + 1).join("•") : t; },
+        var v = r.querySelector(".srow__value"), previous = v ? v.textContent : "";
+        function paint(t) { if (v) v.textContent = o.secret ? new Array(Math.min(t.length, 12) + 1).join("•") : t; }
+        if (TV.ANDROID) paint(String(o.value || ""));
+        TV.editText({ value: o.value, label: row.label, secret: o.secret, url: o.url,
+            onInput: paint,
             onDone: function (t) { r.classList.remove("is-editing"); o.onDone(t); },
-            onCancel: function () { r.classList.remove("is-editing"); if (o.onCancel) o.onCancel(); } });
+            onCancel: function () { r.classList.remove("is-editing"); if (v) v.textContent = previous; if (o.onCancel) o.onCancel(); } });
     }
     function push(p) { var cur = pages[pages.length - 1]; if (cur && cur.onLeave) cur.onLeave(); pages.push(p); redraw(0); }
     function pop() {
@@ -972,6 +974,15 @@
                 (r.value !== undefined ? "<span class='srow__value" + (r.secret ? " is-secret" : "") + "'>" + esc(r.value) + "</span>" : "") +
                 (r.acc === "chevron" ? "<span class='srow__acc'>" + TV.icon("chevron", 24) + "</span>" : "");
             r._el = e;
+            if (TV.ANDROID_TOUCH) {
+                var tileIndex = tiles.length;
+                e.addEventListener("click", function () {
+                    if (!visible || TV.topNav() !== TV.shell.screen || !nav || nav.tiles[tileIndex] !== e) return;
+                    if (TV.shell.focusOn() !== "view") TV.shell.toView();
+                    nav.focus(tileIndex);
+                    nav.ok();
+                });
+            }
             listEl.appendChild(e);
             tiles.push(e); rows.push(r);
         });

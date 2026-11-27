@@ -40,6 +40,11 @@
         nav.innerHTML = "";
         tabEls = TABS.map(function (t) {
             var e = el("div", "tab", t.icon ? TV.icon(t.icon, 30) : esc(t.label));
+            if (TV.ANDROID_TOUCH) e.addEventListener("click", function () {
+                if (TV.topNav() !== screen) return;
+                clearTimeout(switchTimer);
+                go(t.id, true);
+            });
             nav.appendChild(e);
             return e;
         });

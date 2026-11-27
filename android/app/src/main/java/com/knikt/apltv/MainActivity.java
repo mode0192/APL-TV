@@ -2,6 +2,7 @@ package com.knikt.apltv;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
@@ -279,7 +280,95 @@ public class MainActivity extends Activity {
     private android.widget.EditText field;
     private volatile boolean typing = false;
     private boolean swallowBackUp = false, quiet = false;
-    private void startTyping(String value, String kind) {
+    private AlertDialog phoneEditor;
+    private android.widget.EditText phoneField;
+
+    // Keep the fast native input connection used by TVs. On a touchscreen phone or
+    // tablet, expose a real, visible Android editor with caret, selection and paste.
+    private boolean touchDevice() {
+        int mode = getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_TYPE_MASK;
+        return mode != android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+                && getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN);
+    }
+
+    private int textType(String kind) {
+        if ("secret".equals(kind)) return android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD;
+        if ("url".equals(kind)) return android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI;
+        return android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+    }
+
+    private void startPhoneTyping(String value, String kind, String label) {
+        final android.widget.EditText editor = new android.widget.EditText(
+                new android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert));
+        editor.setSingleLine(true);
+        editor.setInputType(textType(kind));
+        editor.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                | android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN);
+        editor.setFocusableInTouchMode(true);
+        editor.setCursorVisible(true);
+        editor.setSelectAllOnFocus(false);
+        editor.setText(value == null ? "" : value);
+        editor.setSelection(editor.length());
+        int padding = Math.round(24 * getResources().getDisplayMetrics().density);
+        FrameLayout holder = new FrameLayout(editor.getContext());
+        holder.setPadding(padding, padding / 2, padding, 0);
+        holder.addView(editor, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+        AlertDialog.Builder builder = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setView(holder)
+                .setPositiveButton(android.R.string.ok, (d, which) -> endTyping(true, true))
+                .setNegativeButton(android.R.string.cancel, (d, which) -> endTyping(false, true));
+        if (label != null && !label.isEmpty()) builder.setTitle(label);
+        final AlertDialog dialog = builder.create();
+        phoneEditor = dialog;
+        phoneField = editor;
+        typing = true;
+        editor.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence t, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence t, int a, int b, int c) {}
+            @Override public void afterTextChanged(android.text.Editable t) {
+                if (typing && phoneEditor == dialog && web != null)
+                    web.evaluateJavascript("window.__aplTyped&&__aplTyped(" + JSONObject.quote(t.toString()) + ")", null);
+            }
+        });
+        editor.setOnEditorActionListener((v, id, ev) -> {
+            boolean done = id == android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                    || (ev != null && (ev.getKeyCode() == KeyEvent.KEYCODE_ENTER || ev.getKeyCode() == KeyEvent.KEYCODE_NUMPAD_ENTER));
+            if (!done) return false;
+            if (ev == null || ev.getAction() == KeyEvent.ACTION_DOWN) endTyping(true, true);
+            return true;
+        });
+        dialog.setOnCancelListener(d -> { if (phoneEditor == dialog) endTyping(false, true); });
+        dialog.setOnDismissListener(d -> { if (phoneEditor == dialog) endTyping(false, true); });
+        dialog.setOnShowListener(d -> {
+            android.view.Window window = dialog.getWindow();
+            if (window != null) {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+                window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            }
+            editor.requestFocus();
+            editor.post(() -> showPhoneKeyboard(dialog, editor));
+            editor.postDelayed(() -> showPhoneKeyboard(dialog, editor), 250);
+        });
+        dialog.show();
+    }
+
+    private void showPhoneKeyboard(AlertDialog dialog, android.widget.EditText editor) {
+        if (!typing || phoneEditor != dialog || !dialog.isShowing() || !editor.hasFocus()) return;
+        InputMethodManager im = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (im != null) im.showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT);
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            android.view.WindowInsetsController controller = editor.getWindowInsetsController();
+            if (controller != null) controller.show(android.view.WindowInsets.Type.ime());
+        }
+    }
+
+    private void startTyping(String value, String kind, String label) {
+        if (isFinishing() || isDestroyed() || typing) return;
+        if (touchDevice()) {
+            startPhoneTyping(value, kind, label);
+            return;
+        }
         if (field == null) {
             field = new android.widget.EditText(this);
             field.setSingleLine(true);
@@ -302,10 +391,8 @@ public class MainActivity extends Activity {
             });
             stage.addView(field, new FrameLayout.LayoutParams(600, 60, Gravity.TOP | Gravity.START));
         }
-        int type = android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
-        if ("secret".equals(kind)) type = android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD;
-        else if ("url".equals(kind)) type = android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI;
-        field.setInputType(type);
+        field.setVisibility(View.VISIBLE);
+        field.setInputType(textType(kind));
         field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         quiet = true;
         field.setText(value == null ? "" : value);
@@ -327,10 +414,20 @@ public class MainActivity extends Activity {
     private void endTyping(boolean keep, boolean tell) {
         if (!typing) return;
         typing = false;
-        String text = field == null ? "" : field.getText().toString();
+        String text = phoneField != null ? phoneField.getText().toString() : field == null ? "" : field.getText().toString();
         InputMethodManager im = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-        if (im != null && field != null) im.hideSoftInputFromWindow(field.getWindowToken(), 0);
-        if (field != null) { field.clearFocus(); field.setFocusable(false); }   // nothing gives it the focus back by itself
+        if (phoneEditor != null) {
+            AlertDialog dialog = phoneEditor;
+            if (im != null && phoneField != null) im.hideSoftInputFromWindow(phoneField.getWindowToken(), 0);
+            phoneEditor = null;
+            phoneField = null;
+            dialog.dismiss();
+        } else if (field != null) {
+            if (im != null) im.hideSoftInputFromWindow(field.getWindowToken(), 0);
+            field.clearFocus();
+            field.setFocusable(false);
+            field.setVisibility(View.GONE);
+        }
         if (web != null) {
             web.requestFocus();
             /* The keyboard follows the focus to the page (a WebView always says it takes text): closed there too, and
@@ -385,7 +482,9 @@ public class MainActivity extends Activity {
             });
         }
         /* Typing in Android's own field (#40): kind "text", "secret" or "url"; typeEnd when the page ended it (Back) */
-        @JavascriptInterface public void typeText(String value, String kind) { runOnUiThread(() -> startTyping(value, kind)); }
+        @JavascriptInterface public boolean touchDevice() { return MainActivity.this.touchDevice(); }
+        @JavascriptInterface public void typeText(String value, String kind) { runOnUiThread(() -> startTyping(value, kind, "")); }
+        @JavascriptInterface public void typeTextLabeled(String value, String kind, String label) { runOnUiThread(() -> startTyping(value, kind, label)); }
         @JavascriptInterface public void typeEnd() { runOnUiThread(() -> endTyping(false, false)); }
         // The player (Player.java): the same calls as Samsung's AVPlay, through js/android.js
         @JavascriptInterface public void open(String url) { player.open(url); }
@@ -445,6 +544,7 @@ public class MainActivity extends Activity {
     }
     @Override
     protected void onDestroy() {
+        endTyping(false, false);
         if (helper != null) helper.stop();
         if (player != null) player.release();
         if (web != null) { web.removeJavascriptInterface("APLAndroid"); web.destroy(); }
