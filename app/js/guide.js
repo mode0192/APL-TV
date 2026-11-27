@@ -168,6 +168,7 @@
             if (!root) build();
             visible = true;
             document.body.classList.add("in-guide");
+            TV.clearBg();
             load();
             if (TV.pref("guideKeep")) {
                 var last = D.channel(TV.pref("lastChannel"));

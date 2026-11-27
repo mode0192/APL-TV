@@ -416,6 +416,7 @@
             if (!built) build();
             visible = true;
             document.body.classList.add("in-live");
+            TV.clearBg();
             cats = categories();
             buildChips();
             var want = TV.pref("liveCat");

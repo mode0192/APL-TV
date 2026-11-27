@@ -14,8 +14,23 @@
 
     /* ---------- backdrop ---------- */
     var bgFlip = false, bgUrl = "", bgTimer = null;
+    // Live TV and Guide use the plain backdrop until their video starts.
+    // Clear both layers immediately, including a picture still loading.
+    TV.clearBg = function () {
+        bgUrl = "";
+        TV.uncalm(bgTimer);
+        bgTimer = null;
+        TV.$("bg").classList.remove("is-dark");
+        ["bgImgA", "bgImgB"].forEach(function (id) {
+            var img = TV.$(id);
+            img.classList.remove("is-on");
+            img.style.backgroundImage = "";
+        });
+    };
     TV.bg = function (url, mode) {
         url = TV.sized(url, "w1280");
+        // Ignore late artwork requests from a page that is no longer visible.
+        if (url && (document.body.classList.contains("in-live") || document.body.classList.contains("in-guide"))) return;
         var b = TV.$("bg");
         b.classList.toggle("is-dark", mode === "dark");
         if (url === bgUrl) return;
