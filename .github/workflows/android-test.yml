@@ -52,6 +52,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
+          # This integration branch builds frequently and needs to retain its dependencies.
+          cache-read-only: ${{ github.ref != 'refs/heads/test-all' }}
       - name: Check source code
         run: python3 tools/check.py
       - name: Install build dependencies
@@ -86,7 +88,18 @@ jobs:
           APL_KEYSTORE_DIR: ${{ runner.temp }}/apltv-test-key
         run: |
           # Never generate a new key on CI. Missing key material must fail the build.
-          python3 tools/make-android.py --release
+          # Retry once after a cooldown only when the dependency server rate-limits us.
+          set -o pipefail
+          for attempt in 1 2; do
+            if python3 tools/make-android.py --release 2>&1 | tee "$RUNNER_TEMP/apltv-build.log"; then
+              break
+            fi
+            if [ "$attempt" -eq 2 ] || ! grep -Fq 'Received status code 429 from server' "$RUNNER_TEMP/apltv-build.log"; then
+              exit 1
+            fi
+            echo "Dependency server rate limited this build; retrying in 90 seconds."
+            sleep 90
+          done
           mv dist/apl-tv-v*-android.apk dist/APL-TV-Test.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/APL-TV-Test.apk > "$RUNNER_TEMP/apltv-test-cert.txt"
           # Refuse to publish an APK with a different signing identity.
