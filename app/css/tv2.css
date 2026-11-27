@@ -114,7 +114,7 @@
    Shadows and the light sheen change at once (drawn once into the card's own layer): only the scale
    and the slide move. The heavy work (programme info, spare cards, pictures, backdrop) waits until the
    move is over (TV.calm). */
-:root { --zoom: cubic-bezier(0.22, 1.18, 0.42, 1); --glide: cubic-bezier(0.25, 1, 0.5, 1); }
+:root { --zoom: cubic-bezier(0.22, 1.18, 0.42, 1); --glide: cubic-bezier(0.25, 1, 0.5, 1); --art-focus-ring: inset 0 0 0 2px rgba(255,255,255,0.55); }
 
 /* Big text without blurred text shadows (they would be drawn again whenever the text changes) */
 .lv__title, .lv__desc, .hero__title, .hero__desc, .osd__clock, .detail__title { text-shadow: none; }
@@ -134,19 +134,29 @@
 /* Pictures: the decoded picture itself is put in the card */
 .card__img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 
-/* Depth: a soft shadow under the focused item only, drawn once when the focus arrives (no white rings).
+/* Depth: a soft shadow under the focused item only, drawn once when the focus arrives.
    Measured on the M8: a blurred shadow under every cover made each new row of the grid cost 50-150 ms more. */
 .card__art, .ep__art, .pcard__photo { box-shadow: inset 0 0 0 1px rgba(255,255,255,0.06); }
-.card.is-focused .card__art { box-shadow: 0 30px 46px -14px rgba(0,0,0,0.85), 0 0 0 1px rgba(255,255,255,0.12); }
+.card.is-focused .card__art { box-shadow: 0 30px 46px -14px rgba(0,0,0,0.85); }
 .card.is-focused .card__art::after { opacity: 1; }
 .lcard.is-focused { transform: scale(1.1); }
 .lcard.is-focused .lcard__art { background: linear-gradient(160deg, rgba(255,255,255,0.42) 0%, rgba(255,255,255,0.20) 100%), rgba(52,56,72,0.78);
-    box-shadow: inset 0 0 0 2px rgba(255,255,255,0.55), 0 28px 42px -14px rgba(0,0,0,0.85); }
+    box-shadow: var(--art-focus-ring), 0 28px 42px -14px rgba(0,0,0,0.85); }
 .lcard__art::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: inherit; pointer-events: none; opacity: 0;
     background: linear-gradient(165deg, rgba(255,255,255,0.26) 0%, rgba(255,255,255,0.05) 40%, rgba(255,255,255,0) 62%); }
 .lcard.is-focused .lcard__art::after { opacity: 1; }
-.ep.is-focused .ep__art { box-shadow: 0 30px 46px -14px rgba(0,0,0,0.85), 0 0 0 1px rgba(255,255,255,0.12); }
+.ep.is-focused .ep__art { box-shadow: 0 30px 46px -14px rgba(0,0,0,0.85); }
 .pcard.is-focused .pcard__photo { box-shadow: 0 24px 38px -12px rgba(0,0,0,0.85); }
+/* Use the Live TV focus ring on large artwork, above decoded cover images.
+   A separate overlay keeps it visible without the optional glass sheen,
+   changes no card dimensions, and leaves small controls untouched. */
+.pcard__photo { position: relative; }
+.card.is-focused .card__art::before,
+.ep.is-focused .ep__art::before,
+.pcard.is-focused .pcard__photo::before {
+    content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+    border-radius: inherit; box-shadow: var(--art-focus-ring); pointer-events: none; z-index: 4;
+}
 .btn.is-focused, .chip.is-focused { box-shadow: 0 16px 30px -10px rgba(0,0,0,0.55); }
 .crow.is-focused, .lrow.is-focused, .srow.is-focused, .tab.is-focused { box-shadow: 0 16px 30px -12px rgba(0,0,0,0.5); }
 
