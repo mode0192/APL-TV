@@ -540,15 +540,25 @@
         im.onerror = function () { logoBad[u] = 1; delete logoWait[u]; };
         im.src = u;
     };
-    TV.logoBox = function (node, ch) {
+    // Optional result callback requests an image-only box. All ordinary cards
+    // and other callers keep the original channel-name fallback.
+    TV.logoBox = function (node, ch, onLogo) {
         node.textContent = "";
         node.style.backgroundImage = "";
         var u = ch.logo;
-        if (!u || logoBad[u]) { node.textContent = ch.name; return; }
-        if (logoOk[u]) { node.style.backgroundImage = TV.cssUrl(u); return; }
+        function missing() {
+            if (onLogo) onLogo(false);
+            else node.textContent = ch.name;
+        }
+        function ready() {
+            node.style.backgroundImage = TV.cssUrl(u);
+            if (onLogo) onLogo(true);
+        }
+        if (!u || logoBad[u]) { missing(); return; }
+        if (logoOk[u]) { ready(); return; }
         var im = new Image();
-        im.onload = function () { logoOk[u] = 1; node.style.backgroundImage = TV.cssUrl(u); };
-        im.onerror = function () { logoBad[u] = 1; node.textContent = ch.name; };
+        im.onload = function () { logoOk[u] = 1; ready(); };
+        im.onerror = function () { logoBad[u] = 1; missing(); };
         im.src = u;
     };
 
