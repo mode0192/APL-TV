@@ -64,8 +64,8 @@ function browser() {
         constructor() { super("img"); this.naturalWidth = this.width = 1280; this.naturalHeight = this.height = 720; }
         set src(url) { this.url = url; if (url) requests.push({ url, image: this }); }
         get src() { return this.url; }
-        load(w = 1280, h = 720) { this.naturalWidth = this.width = w; this.naturalHeight = this.height = h; if (this.onload) this.onload(); }
-        error() { if (this.onerror) this.onerror(); }
+        load(w = 1280, h = 720) { this.completed = true; this.naturalWidth = this.width = w; this.naturalHeight = this.height = h; if (this.onload) this.onload(); }
+        error() { this.completed = true; if (this.onerror) this.onerror(); }
     }
     class Clock extends Date { static now() { return now; } }
     const TV = { t: s => s, lang: "en", locale: "en-US" };
@@ -329,10 +329,77 @@ test("movie and series details use provider backdrop strings and refresh broken 
     }
 });
 
-test("a broken detail landscape falls through to the existing poster backdrop", async () => {
+async function finishImage(h, url, width, height) {
+    for (let i = 0; i < 12; i++) {
+        const pending = h.requests.filter(r => r.url === url && !r.image.completed);
+        if (!pending.length) return;
+        pending.forEach(r => r.image.load(width, height)); await h.settle();
+    }
+    assert.fail("repeated image requests did not settle");
+}
+
+test("a broken detail landscape falls through to a clear, fitted poster without a canvas", async () => {
     const h = detailBrowser(), TV = h.TV, bad = "https://images.test/broken", poster = "https://images.test/poster";
-    TV.detail.open({ id: "a", kind: "movie", name: "A", backdrop: bad, poster }); h.last(bad).error(); h.last(poster).load(500, 750); await h.settle();
-    assert(h.document.getElementById("detail").querySelector("canvas"));
+    TV.detail.open({ id: "a", kind: "movie", name: "A", backdrop: bad, poster }); h.last(bad).error(); await finishImage(h, poster, 500, 750);
+    const bg = h.document.getElementById("detail").querySelector(".detail__bg");
+    assert.equal(bg.style.backgroundImage, TV.cssUrl(poster)); assert.equal(bg.style.backgroundSize, "contain"); assert.equal(bg.style.backgroundPosition, "right center");
+    assert.equal(bg.querySelector("canvas"), null);
+});
+
+test("series posters stay sharp at a bounded size in normal and Light Mode", async () => {
+    for (const small of [false, true]) {
+        const h = detailBrowser(), TV = h.TV; TV.SMALL = small;
+        const poster = "https://image.tmdb.org/t/p/original/portrait.jpg", wideCheck = poster.replace("/original/", "/w780/");
+        TV.detail.open({ id: "series", kind: "series", name: "كائنات", poster });
+        await finishImage(h, wideCheck, 780, 1170);
+        const fitted = poster.replace("/original/", small ? "/w342/" : "/w780/");
+        h.last(fitted); await finishImage(h, fitted, small ? 342 : 780, small ? 513 : 1170);
+        const bg = h.document.getElementById("detail").querySelector(".detail__bg");
+        assert.equal(bg.style.backgroundImage, TV.cssUrl(fitted)); assert.equal(bg.style.backgroundSize, "contain"); assert.equal(bg.querySelector("canvas"), null);
+        assert(!h.requests.some(r => /\/original\/|\/w1280\//.test(r.url)));
+    }
+});
+
+test("a wide provider cover wins over valid metadata and provider portraits", async () => {
+    const h = detailBrowser(), TV = h.TV, portrait = "https://images.test/portrait", wide = "https://images.test/screenshot", metaPoster = "https://images.test/meta-poster";
+    TV.meta.lookup = () => Promise.resolve({ poster: metaPoster, posters: [metaPoster] });
+    TV.data.seriesInfo = () => Promise.resolve({ info: { cover_big: portrait, cover: wide }, seasons: {} });
+    TV.detail.open({ id: "series", kind: "series", name: "Series", poster: portrait }); await h.settle();
+    await finishImage(h, portrait, 780, 1170); h.last(wide).load(1280, 720); await h.settle();
+    const bg = h.document.getElementById("detail").querySelector(".detail__bg");
+    assert.equal(bg.style.backgroundImage, TV.cssUrl(wide)); assert.equal(bg.style.backgroundSize, "cover"); assert.equal(bg.style.backgroundPosition, "center");
+    assert(!h.requests.some(r => r.url === metaPoster)); assert.equal(bg.querySelector("canvas"), null);
+});
+
+test("a landscape screenshot stored as the catalog poster remains a sharp full background", async () => {
+    const h = detailBrowser(), url = "https://images.test/stalker-screenshot";
+    h.TV.detail.open({ id: "series", kind: "series", name: "Series", poster: url }); await h.settle();
+    h.last(url).load(1920, 1080); await h.settle();
+    const bg = h.document.getElementById("detail").querySelector(".detail__bg");
+    assert.equal(bg.style.backgroundImage, h.TV.cssUrl(url)); assert.equal(bg.style.backgroundSize, "cover"); assert.equal(bg.querySelector("canvas"), null);
+});
+
+test("late landscape metadata replaces a fitted poster and failed upgrades preserve it", async () => {
+    for (const succeeds of [true, false]) {
+        const h = detailBrowser(), TV = h.TV, metadata = deferred(), poster = "https://images.test/portrait", landscape = "https://images.test/landscape";
+        TV.meta.lookup = () => metadata.promise;
+        TV.detail.open({ id: "series", kind: "series", name: "Series", poster }); await h.settle(); await finishImage(h, poster, 780, 1170);
+        const bg = h.document.getElementById("detail").querySelector(".detail__bg"); assert.equal(bg.style.backgroundSize, "contain");
+        metadata.resolve({ tmdbId: 550, backdrop: landscape, backdrops: [landscape] }); await h.settle();
+        if (succeeds) h.last(landscape).load(); else h.last(landscape).error();
+        await h.settle();
+        assert.equal(bg.style.backgroundImage, TV.cssUrl(succeeds ? landscape : poster));
+        assert.equal(bg.style.backgroundSize, succeeds ? "cover" : "contain"); assert.equal(bg.style.backgroundPosition, succeeds ? "center" : "right center");
+    }
+});
+
+test("a prior title's queued poster cannot change the next title's image or sizing", async () => {
+    const h = detailBrowser(), TV = h.TV, poster = "https://images.test/portrait", landscape = "https://images.test/next";
+    TV.detail.open({ id: "old", kind: "series", name: "Old", poster }); await h.settle();
+    h.last(poster).load(780, 1170); h.last(poster).load(780, 1170);
+    TV.detail.open({ id: "new", kind: "movie", name: "New", backdrop: landscape }); h.last(landscape).load(); await h.settle();
+    const bg = h.document.getElementById("detail").querySelector(".detail__bg");
+    assert.equal(bg.style.backgroundImage, TV.cssUrl(landscape)); assert.equal(bg.style.backgroundSize, "cover"); assert.equal(bg.style.backgroundPosition, "center");
 });
 
 test("episode stills override low-quality provider images and use the Light Mode size", async () => {

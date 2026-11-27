@@ -15,7 +15,7 @@
     var root, inner, bgEl, item = null, meta = null, btnNav = null, zone = "btns", zones = ["btns"], isOpen = false, token = 0;
     var seasons = {}, seasonKeys = [], seasonIndex = 0, seasonEls = [], seasonRow = null, epStrip = null, tmdbTv = 0;
     var certInfo = null, mainEl, sectionEl, castStrip = null, castEl = null, extras = [], extraLists = {}, onCloseCb = null, history = [], lastClosed = null;
-    var providerArt = {}, bgRequest = 0, bgLoads = [], bgKey = "";
+    var providerArt = {}, bgRequest = 0, bgLoads = [], bgKey = "", bgKind = "";
 
     function build() {
         root = TV.$("detail");
@@ -32,9 +32,11 @@
         bgLoads.forEach(function (cancel) { cancel(); });
         bgLoads = [];
     }
-    function removePosterBg() {
-        var c = bgEl.querySelector("canvas");
-        if (c) bgEl.removeChild(c);
+    function resetBg() {
+        bgKind = "";
+        bgEl.style.backgroundImage = "";
+        bgEl.style.backgroundSize = "";
+        bgEl.style.backgroundPosition = "";
     }
     function validTmdbId(value) {
         if (typeof value !== "number" && typeof value !== "string") return 0;
@@ -44,45 +46,54 @@
         return isFinite(id) && id > 0 && id <= 9007199254740991 ? id : 0;
     }
     /* Metadata and provider details arrive independently. Keep the current page's good picture
-       while trying better landscapes, and only use its blurred poster after all landscapes fail. */
+       while trying landscapes, including screenshots stored in provider cover fields. A title
+       with only a portrait gets a clear, fitted poster, never a tiny canvas stretched to fill the TV. */
     function refreshBg() {
         if (!isOpen || !item) return;
         var my = token, it = item, m = meta || {}, info = providerArt;
         var landscapes = TV.imageUrls([m.backdrops, m.backdrop, info.backdrop_path, info.backdrop, it.backdrop]);
+        var covers = TV.imageUrls([info.cover_big, info.cover, info.movie_image, info.stream_icon, it.poster]);
         var posters = TV.imageUrls([m.posters, m.poster, info.cover_big, info.cover, info.movie_image, info.stream_icon, it.poster]);
-        var key = JSON.stringify([landscapes, posters]);
+        var key = JSON.stringify([landscapes, covers, posters]);
         if (key === bgKey) return;
         bgKey = key;
         cancelBg();
         var request = bgRequest;
         function current() { return isOpen && my === token && request === bgRequest && item === it; }
+        function show(im, url, kind) {
+            TV.later(function () {
+                if (!current() || (kind === "poster" && bgKind === "landscape")) return;
+                bgKind = kind;
+                bgEl.style.backgroundSize = kind === "poster" ? "contain" : "cover";
+                bgEl.style.backgroundPosition = kind === "poster" ? "right center" : "center";
+                bgEl.style.backgroundImage = TV.cssUrl(url);
+            });
+        }
         function posterFallback() {
-            if (!current() || bgEl.style.backgroundImage) return;
+            if (!current() || bgKind === "landscape") return;
             bgLoads.push(TV.loadImage(posters, {
-                size: "w342", current: current,
-                onload: function (im) {
-                    TV.later(function () {
-                        if (!current() || bgEl.style.backgroundImage) return;
-                        var c = document.createElement("canvas"), w = 24;
-                        c.width = w; c.height = Math.max(1, Math.round(w * (im.naturalHeight || im.height) / (im.naturalWidth || im.width)));
-                        c.className = "detail__poster";
-                        try { c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); } catch (e) { return; }
-                        removePosterBg();
-                        bgEl.appendChild(c);
-                    });
+                // w500 is reduced to w342 by TV.sized in Light Mode; normal posters stay sharp at w780.
+                size: TV.SMALL ? "w500" : "w780", current: current,
+                onload: function (im, url) {
+                    var wide = (im.naturalWidth || im.width) / (im.naturalHeight || im.height) >= 1.2;
+                    show(im, url, wide ? "landscape" : "poster");
                 }
+            }));
+        }
+        function coverFallback() {
+            if (!current() || bgKind === "landscape") return;
+            // Cover aliases can contain a real wide screenshot (including Stalker screenshot_uri).
+            // w780 is supported for both TMDB covers and backdrops; do not request poster paths at w1280.
+            bgLoads.push(TV.loadImage(covers, {
+                size: "w780", minAspect: 1.2, current: current,
+                onload: function (im, url) { show(im, url, "landscape"); },
+                onerror: posterFallback
             }));
         }
         bgLoads.push(TV.loadImage(landscapes, {
             size: "w1280", minAspect: 1.2, current: current,
-            onload: function (im, url) {
-                TV.later(function () {
-                    if (!current()) return;
-                    bgEl.style.backgroundImage = TV.cssUrl(url);
-                    removePosterBg();
-                });
-            },
-            onerror: posterFallback
+            onload: function (im, url) { show(im, url, "landscape"); },
+            onerror: coverFallback
         }));
     }
 
@@ -98,8 +109,7 @@
         cancelBg(); bgKey = ""; providerArt = {};
         isOpen = true;
         root.classList.add("is-open");
-        bgEl.style.backgroundImage = "";
-        removePosterBg();
+        resetBg();
         refreshBg();
         draw();
         TV.pushNav(screen);
@@ -154,7 +164,7 @@
                 if (it.kind === "series") tmdbTv = tmdbId;
                 if (meta && +meta.tmdbId !== tmdbId) {
                     meta = null; certInfo = null; extraLists = {};
-                    bgEl.style.backgroundImage = ""; removePosterBg(); bgKey = "";
+                    resetBg(); bgKey = "";
                 }
             }
             refreshBg();
