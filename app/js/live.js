@@ -67,7 +67,12 @@
                      run: function () { onPick(c); } };
         }
         top = top || [];
-        if (all.length <= 40) { TV.menu(title || T("Category"), top.concat(all).map(item)); return; }
+        // Off flattens only the picker; the original categories, their order,
+        // visibility settings and personal channel groups are left intact.
+        if (TV.pref("autoCategoryGroups") === false || all.length <= 40) {
+            TV.menu(title || T("Category"), top.concat(all).map(item));
+            return;
+        }
         var groups = [], by = {}, curGroup = null;
         all.forEach(function (c) {
             var g = c.grp || "";

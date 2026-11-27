@@ -420,6 +420,8 @@ window.TV_LANG_ES = {
     "Category": "Categoría",
     "Categories": "Categorías",
     "Sort the Categories": "Ordenar las categorías",
+    "Automatic Category Groups": "Agrupación automática de categorías",
+    "Group provider categories by country, language or topic, and show app-generated genres. Off: list the provider's categories directly.": "Agrupa las categorías del proveedor por país, idioma o tema y muestra los géneros creados por la aplicación. Desactivada: muestra directamente las categorías del proveedor.",
     "Tidy the Names": "Limpiar los nombres",
     "Your screen's language first, adult ones last. Off: the order of your playlist.":
         "Primero el idioma de tu pantalla, las de adultos al final. Desactivado: el orden de tu lista.",
