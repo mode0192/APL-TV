@@ -908,6 +908,8 @@ window.TV_LANG_FR = {
     "{name}: the movies did not arrive ({error}). APL TV tries again in 10 minutes.": "{name} : les films ne sont pas arrivés ({error}). APL TV réessaie dans 10 minutes.",
     "{name}: the series did not arrive ({error}). APL TV tries again in 10 minutes.": "{name} : les séries ne sont pas arrivées ({error}). APL TV réessaie dans 10 minutes.",
     "Version changed: {name}": "Version changée : {name}",
+    "Normal": "Normal",
+    "Full": "Plein écran",
     "Fit to Screen": "Adapter à l'écran",
     "The whole picture, with black bars if it is not 16:9": "Toute l'image, avec des bandes noires si elle n'est pas en 16:9",
     "Fill the Screen": "Remplir l'écran",

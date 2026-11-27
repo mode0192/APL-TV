@@ -86,28 +86,49 @@
         v.appendChild(s);
         v.load();
     }
+    /* Picture Size: retain the old fit/fill preference keys. Legacy auto becomes Normal.
+       Fixed ratios fit a centered rectangle inside the requested video window; the decoder
+       fills that rectangle instead of preserving the source aspect a second time. */
+    var RATIOS = { "4:3": 4 / 3, "16:9": 16 / 9, "2.35:1": 2.35 };
+    var METHODS = { fit: "PLAYER_DISPLAY_MODE_LETTER_BOX", fill: "PLAYER_DISPLAY_MODE_FULL_SCREEN" };
+    function normalizePicture(mode) {
+        return mode === "fill" || Object.prototype.hasOwnProperty.call(RATIOS, mode) ? mode : "fit";
+    }
+    function pictureMode() { return normalizePicture(TV.pref("pictureMode")); }
+    function pictureOptions() {
+        var T = TV.t;
+        return [["fit", T("Normal")], ["fill", T("Full")], ["4:3", "4:3"], ["16:9", "16:9"], ["2.35:1", "2.35:1"]];
+    }
+    function pictureRect(r, mode) {
+        var ratio = RATIOS[mode];
+        if (!ratio) return r;
+        var w = Math.round(Math.min(r[2], r[3] * ratio));
+        var h = Math.round(Math.min(r[3], r[2] / ratio));
+        return [Math.round(r[0] + (r[2] - w) / 2), Math.round(r[1] + (r[3] - h) / 2), w, h];
+    }
     function place(r) {
-        rect = r || FULL;
+        rect = r || FULL;  // Keep the original window, not the fitted picture rectangle.
+        var p = pictureRect(rect, pictureMode());
         if (useAv) {
-            try { av.setDisplayRect(rect[0], rect[1], rect[2], rect[3]); } catch (e) { TV.log("setDisplayRect: " + e.message); }
+            try { av.setDisplayRect(p[0], p[1], p[2], p[3]); } catch (e) { TV.log("setDisplayRect: " + e.message); }
         } else if (video) {
-            video.style.left = rect[0] + "px"; video.style.top = rect[1] + "px";
-            video.style.width = rect[2] + "px"; video.style.height = rect[3] + "px";
+            video.style.left = p[0] + "px"; video.style.top = p[1] + "px";
+            video.style.width = p[2] + "px"; video.style.height = p[3] + "px";
         }
     }
-
-    /* Picture Size (Settings > Playback, or the player's third button) */
-    var METHODS = { fit: "PLAYER_DISPLAY_MODE_LETTER_BOX", fill: "PLAYER_DISPLAY_MODE_FULL_SCREEN", auto: "PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO" };
     function applyPicture() {
-        var mode = METHODS[TV.pref("pictureMode")] ? TV.pref("pictureMode") : "fit";
+        var mode = pictureMode(), stretch = mode !== "fit";
         if (useAv) {
-            try { av.setDisplayMethod(METHODS[mode]); } catch (e) {
+            try { av.setDisplayMethod(stretch ? METHODS.fill : METHODS.fit); } catch (e) {
                 TV.log("picture " + mode + ": " + e.message);
                 try { av.setDisplayMethod(METHODS.fit); } catch (e2) {}
             }
-        } else if (video) video.style.objectFit = mode === "fill" ? "fill" : "contain";
+        } else if (video) video.style.objectFit = stretch ? "fill" : "contain";
     }
-    function setPicture(mode) { TV.setPref("pictureMode", mode); if (cur) applyPicture(); }
+    function setPicture(mode) {
+        TV.setPref("pictureMode", normalizePicture(mode));
+        if (cur) { place(cur.opts.rect); applyPicture(); }
+    }
 
     function closeAv() {
         if (!useAv) return;
@@ -775,7 +796,7 @@
 
     TV.player = {
         play: play, stop: stop, state: state, pause: pause, resume: resume, toggle: toggle, position: position, duration: duration, seekTo: seekTo,
-        tracks: tracks, currentTrack: currentTrack, selectTrack: selectTrack, subtitlesOff: subtitlesOff, subtitleDelay: subtitleDelay, setRect: setRect, setPicture: setPicture,
+        tracks: tracks, currentTrack: currentTrack, selectTrack: selectTrack, subtitlesOff: subtitlesOff, subtitleDelay: subtitleDelay, setRect: setRect, setPicture: setPicture, pictureMode: pictureMode, pictureOptions: pictureOptions,
         current: function () { return cur; }, isBuffering: function () { return buffering; }, FULL: FULL, native: useAv,
         backAt: function () { return backAt; },
         streamInfo: function () { return useAv && cur ? streamInfo() : null; },
