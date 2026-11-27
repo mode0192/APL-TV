@@ -141,6 +141,7 @@
         group("display");
         rows.push(toggleRow(T("Interface Sounds"), "sounds", T("The sounds of APL Launcher when you move and press OK.")));
         rows.push(toggleRow(T("Animations"), "motion", T("Off: everything appears at once."), applyMotion));
+        if (TV.ANDROID) rows.push(toggleRow(T("Reduce Glass Appearance"), "reduceGlass", T("Use the simple Home button style for glass surfaces, without shiny gradients or rims. Applies immediately.")));
         if (TV.saver) {
             var scr = TV.saver.screen(), sp = TV.pref("screenSaver");
             rows.push({ label: T("Screen Protection (OLED)"), acc: "chevron",

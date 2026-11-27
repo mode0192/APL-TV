@@ -2,7 +2,7 @@ name: Android Test APK
 
 on:
   push:
-    branches: [android-settings-categories]
+    branches: [test-all]
   workflow_dispatch:
 
 permissions:

@@ -122,7 +122,7 @@
     };
     TV.drop = function (key) { delete memo[key]; try { global.localStorage.removeItem(PFX + key); } catch (e) {} };
 
-    var DEFAULTS = { guideKeep: false, tvGuide: true, sportsTab: true, audioDelay: 0, pictureMode: "fit", language: "auto", sounds: true, showAdult: false, mergeQuality: true, chanOrder: "list", autoPreview: false, motion: true, startTab: "home", lastChannel: null, timeFormat: "24",
+    var DEFAULTS = { guideKeep: false, tvGuide: true, sportsTab: true, audioDelay: 0, pictureMode: "fit", language: "auto", sounds: true, showAdult: false, mergeQuality: true, chanOrder: "list", autoPreview: false, motion: true, reduceGlass: false, startTab: "home", lastChannel: null, timeFormat: "24",
                      audioLang: "auto", audioLang2: "orig", subLang: "auto", subLang2: "off", subSize: "m", subColor: "white", subBg: "outline", subPos: "low", autoNext: false, resumePrompt: true, autoUpdate: true, screenSaver: "auto", tidyCats: true, tidyNames: true, kbLayout: "auto", timeshift: true, crashReports: "ask", lightMode: "auto" };
     var prefs = TV.load("prefs", {}) || {};
     var prefListeners = [];
@@ -132,6 +132,13 @@
         prefListeners.forEach(function (fn) { try { fn(k, v); } catch (e) {} });
     };
     TV.onPref = function (fn) { prefListeners.push(fn); };
+
+    // Apply before the first view is drawn, and immediately whenever the preference changes.
+    function applyGlassAppearance() {
+        document.documentElement.classList.toggle("reduce-glass", TV.ANDROID && !!TV.pref("reduceGlass"));
+    }
+    applyGlassAppearance();
+    TV.onPref(function (k) { if (k === "reduceGlass") applyGlassAppearance(); });
     /* A Fire TV (Amazon's sticks and cubes): live channels in HLS by default (Settings > Playback > Live Stream Format).
        Its MPEG-TS playback stuttered or froze where HLS played. A choice made in Settings stays, an Xtream account that
        doesn't offer HLS gets MPEG-TS (js/data.js), and a provider that refuses HLS goes back to it by itself (js/live.js). */
