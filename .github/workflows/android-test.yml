@@ -1,0 +1,73 @@
+name: Android Test APK
+
+on:
+  push:
+    branches: [android-settings-categories]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Check source code
+        run: python3 tools/check.py
+      - name: Install build dependencies
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+          python3 -m pip install --quiet pillow
+      - name: Isolate test application
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          def replace(path, before, after):
+              p = Path(path)
+              s = p.read_text(encoding="utf-8")
+              if s.count(before) != 1:
+                  raise SystemExit(f"Unexpected source: {path}: {before}")
+              p.write_text(s.replace(before, after), encoding="utf-8")
+          replace("android/app/build.gradle", 'applicationId "com.knikt.apltv"', 'applicationId "com.knikt.apltv.test"')
+          replace("android/app/src/main/AndroidManifest.xml", 'android:label="APL TV"', 'android:label="APL TV Test"')
+          replace("android/app/src/main/AndroidManifest.xml", 'android:authorities="com.knikt.apltv.shelf"', 'android:authorities="com.knikt.apltv.test.shelf"')
+          replace("app/js/core.js", 'autoUpdate: true', 'autoUpdate: false')
+          # Even manual update checks must not overwrite the test with upstream code.
+          replace("app/js/updater.js", 'return global.TV_UPDATE_RAW || U.RAW;', 'return "https://raw.githubusercontent.com/mode0192/APL-TV/' + os.environ["GITHUB_SHA"] + '/app/";')
+          # Use a visibly different banner on Android TV launchers.
+          replace("tools/make-android.py", 'banner.save(os.path.join(MAIN, "res", "drawable", "banner.png"))', 'draw.text((156, 122), "TEST", fill=(255, 213, 100), font=ImageFont.load_default(size=22))\nbanner.save(os.path.join(MAIN, "res", "drawable", "banner.png"))')
+          PY
+      - name: Build and sign isolated test APK
+        env:
+          GRADLE: gradle
+          APL_KEYSTORE_DIR: ${{ runner.temp }}/apltv-test-key
+        run: |
+          # Test-only key, generated on the runner, never published or reused for releases.
+          python3 tools/make-android.py --release --new-key
+          mv dist/apl-tv-v*-android.apk dist/APL-TV-Test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/APL-TV-Test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/APL-TV-Test.apk | grep "^package: name='com.knikt.apltv.test'"
+          (cd dist && sha256sum APL-TV-Test.apk > SHA256SUMS-test.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: APL-TV-Test-APK
+          path: |
+            dist/APL-TV-Test.apk
+            dist/SHA256SUMS-test.txt
+          if-no-files-found: error
