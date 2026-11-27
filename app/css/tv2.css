@@ -25,6 +25,29 @@
 :root { --dim: rgba(255,255,255,0.80); --faint: rgba(255,255,255,0.62); }
 .bg { background: radial-gradient(120% 100% at 20% 0%, #2a3550 0%, #161c2b 48%, #0d1018 100%); }
 .bg.is-dark .bg__scrim { background: linear-gradient(180deg, rgba(10,13,20,0.55) 0%, rgba(10,13,20,0.72) 50%, rgba(10,13,20,0.86) 100%); }
+/* Home: preserve the original left shade, and make the area behind its rows
+   solid rather than letting the featured artwork show through channel cards.
+   The solid stop follows the row position (hero, browsing, or no hero). */
+.in-home .bg {
+    --home-shade-clear: 22%;
+    --home-shade-start: 50%;
+    --home-shade-solid: 72%;
+}
+.in-home.home-browsing .bg {
+    --home-shade-clear: 10%;
+    --home-shade-start: 15%;
+    --home-shade-solid: 33%;
+}
+.in-home.home-browsing.home-no-hero .bg {
+    --home-shade-clear: 4%;
+    --home-shade-start: 7%;
+    --home-shade-solid: 15%;
+}
+.in-home .bg .bg__scrim {
+    background:
+        linear-gradient(90deg, rgba(6,7,11,0.92) 0%, rgba(6,7,11,0.70) 35%, rgba(6,7,11,0.15) 70%, rgba(6,7,11,0.05) 100%),
+        linear-gradient(180deg, rgba(6,7,11,0.35) 0%, rgba(6,7,11,0) var(--home-shade-clear), rgba(6,7,11,0) var(--home-shade-start), #06070b var(--home-shade-solid), #06070b 100%);
+}
 .sheet, .person { background: radial-gradient(120% 100% at 15% 0%, #33405c 0%, #1c2333 50%, #11141c 100%); }
 .detail { background: #10131b; }
 .srow { background: rgba(255,255,255,0.16); }
