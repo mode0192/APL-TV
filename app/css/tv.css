@@ -96,8 +96,11 @@ body.is-preview { cursor: default; }
 /* ===================== TOP BAR: tabs + clock ===================== */
 .top { position: fixed; left: 0; right: 0; top: 0; height: 140px; z-index: 20; pointer-events: none; transition: opacity 260ms ease, transform 300ms var(--ease); }
 .top.is-hidden { opacity: 0; transform: translateY(-30px); }
-/* Extra horizontal room for the first and last tab's focus enlargement. */
-.tabs { position: absolute; top: 44px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; padding: 6px 14px; border-radius: 40px; white-space: nowrap; }
+.tabs { position: absolute; top: 44px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; padding: 6px; border-radius: 40px; white-space: nowrap; }
+/* The tabs are 60px high. Anchor the end tabs 30px from the outer edge,
+   so their horizontal focus growth matches the vertical growth exactly. */
+.tabs > .tab:first-child { transform-origin: 30px center; }
+.tabs > .tab:last-child { transform-origin: calc(100% - 30px) center; }
 .tab { position: relative; height: 60px; padding: 0 30px; border-radius: 30px; display: flex; align-items: center; gap: 10px; font-size: 27px; font-weight: 600; color: rgba(255,255,255,0.78); transition: transform 220ms var(--spring), background 160ms ease, color 160ms ease; }
 .tab svg { display: block; }
 .tab.is-current { background: rgba(255,255,255,0.30); color: #fff; }
