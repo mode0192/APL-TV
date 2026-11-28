@@ -1124,5 +1124,7 @@ window.TV_LANG_PL = {
     "Your provider still counts the video you just left. APL TV keeps trying for a few minutes.": "Twój dostawca wciąż liczy wideo, które właśnie opuściłeś. APL TV próbuje ponownie przez kilka minut.",
     "Your provider still counts the video you just left. With an account for one screen, wait a few minutes, then try again.": "Twój dostawca wciąż liczy wideo, które właśnie opuściłeś. Przy koncie na jeden ekran odczekaj kilka minut i spróbuj ponownie.",
     "Your provider still counts the video you just left.": "Twój dostawca wciąż liczy wideo, które właśnie opuściłeś.",
-    "With an account for one screen, wait a few minutes, then try again.": "Przy koncie na jeden ekran odczekaj kilka minut i spróbuj ponownie."
+    "With an account for one screen, wait a few minutes, then try again.": "Przy koncie na jeden ekran odczekaj kilka minut i spróbuj ponownie.",
+    "Home Featured Banner": "Baner ekranu głównego",
+    "Show the featured movie or series, its background and buttons on Home. Off: start with your Home rows.": "Pokazuje wyróżniony film lub serial, jego tło i przyciski na ekranie głównym. Wyłączone: zaczyna od rzędów ekranu głównego."
 };

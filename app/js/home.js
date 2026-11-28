@@ -16,6 +16,11 @@
     var genreNames = {}, genresAsked = false;
     var root, page, heroEl, rowsEl, heroNav, strips = [], zone = -1, featured = [], heroIndex = 0, heroTimer = null, visible = false, dirty = true;
 
+    function bannerEnabled() { return TV.pref("homeFeatured") !== false; }
+    function clearFeaturedBackground() {
+        if (TV.clearBg) TV.clearBg(); else TV.bg("");
+    }
+
     function build() {
         root = TV.$("v-home");
         root.innerHTML = "";
@@ -27,6 +32,10 @@
     }
 
     function empty() {
+        clearInterval(heroTimer); heroTimer = null;
+        featured = []; heroIndex = 0; zone = -1;
+        page.classList.remove("is-rows");
+        page.style.transform = "translateY(0)";
         page.innerHTML = "";
         var e = el("div", "empty");
         e.style.top = "300px";
@@ -66,10 +75,13 @@
     }
     /* The backdrop of a banner title, only once its rating is known to be fine; an adult-rated one leaves */
     function heroBg(item, url) {
+        function current() { return bannerEnabled() && visible && zone === -1 && featured[heroIndex] === item; }
+        if (!current()) return;
         if (!TV.meta.bannerSafe) { if (url) TV.bg(url); return; }
         TV.meta.bannerSafe(item).then(function (ok) {
+            if (!current()) return;
             if (!ok) { dropFeatured(item); return; }
-            if (url && visible && zone === -1 && featured[heroIndex] === item) TV.bg(url);
+            if (url) TV.bg(url);
         });
     }
     function dropFeatured(item) {
@@ -87,7 +99,7 @@
     }
     function drawHero(item) {
         heroEl.innerHTML = "";
-        if (!item) return;
+        if (!item || !bannerEnabled()) return;
         var kicker = el("div", "hero__kicker", esc(kickerOf(item)));
         var title = el("div", "hero__title", esc(item.title || item.name));
         var meta = el("div", "hero__meta", item.year ? "<span>" + item.year + "</span>" : "");
@@ -124,7 +136,8 @@
         });
     }
     function rotate() {
-        clearInterval(heroTimer);
+        clearInterval(heroTimer); heroTimer = null;
+        if (!bannerEnabled() || !featured.length) return;
         heroTimer = setInterval(function () {
             if (!visible || zone !== -1 || !featured.length || TV.topNav() !== TV.shell.screen || TV.shell.focusOn() !== "view") return;
             heroIndex = (heroIndex + 1) % featured.length;
@@ -243,13 +256,17 @@
         if (!D.sources().length || !cat) { empty(); return; }
         page.innerHTML = ""; page.appendChild(heroEl); page.appendChild(rowsEl);
         var had = featured.length;
-        featured = pickFeatured();
+        featured = bannerEnabled() ? pickFeatured() : [];
         if (featured.length && !had) zone = -1;
         heroIndex = Math.min(heroIndex, Math.max(0, featured.length - 1));
         if (featured.length) { heroEl.style.display = ""; rowsEl.style.paddingTop = "0"; drawHero(featured[heroIndex]); }
-        else { heroEl.style.display = "none"; rowsEl.style.paddingTop = "170px"; heroNav = null; }
+        else {
+            heroEl.style.display = "none"; heroEl.innerHTML = "";
+            rowsEl.style.paddingTop = "170px"; heroNav = null;
+            if (had) clearFeaturedBackground();
+        }
         buildRows();
-        if (!featured.length && zone === -1) zone = 0;
+        zone = featured.length ? Math.min(zone, strips.length - 1) : Math.max(0, Math.min(zone, strips.length - 1));
         rotate();
         paint();
     }
@@ -289,11 +306,13 @@
             if (!root) build();
             visible = true;
             if (dirty || !strips.length) render(); else { strips.forEach(function (s) { s.cards.forEach(function (c) { if (c._update) c._update(); }); }); paint(); }
-            if (featured[heroIndex] && featured[heroIndex].backdrop) { TV.bg(""); heroBg(featured[heroIndex], featured[heroIndex].backdrop); } else TV.bg("");
+            if (!bannerEnabled()) clearFeaturedBackground();
+            else if (featured[heroIndex] && featured[heroIndex].backdrop) { TV.bg(""); heroBg(featured[heroIndex], featured[heroIndex].backdrop); } else TV.bg("");
+            if (heroTimer === null) rotate();
             // what you watched on your Jellyfin or Emby server from another device: the rows are drawn again when it comes
             if (TV.media && TV.media.fresh) TV.media.fresh();
         },
-        hide: function () { visible = false; clearInterval(heroTimer); TV.meta.clearQueue(); document.body.classList.remove("in-rows"); },
+        hide: function () { visible = false; clearInterval(heroTimer); heroTimer = null; TV.meta.clearQueue(); document.body.classList.remove("in-rows"); },
         enter: function () { paint(true); },
         blur: function () { if (featured.length) zone = -1; paint(false); },
         key: function (code) {
@@ -310,7 +329,7 @@
             if (code === K.LEFT || code === K.RIGHT) {
                 var d = code === K.LEFT ? -1 : 1;
                 if (zone === -1) { heroNav.move(d < 0 ? "left" : "right"); return true; }
-                if (!strips[zone].move(d)) TV.sound.edge();
+                if (!strips[zone] || !strips[zone].move(d)) TV.sound.edge();
                 return true;
             }
             return false;
@@ -319,7 +338,7 @@
             if (!D.sources().length || !D.catalog()) { if (heroNav) heroNav.ok(); return; }
             if (zone === -1) { if (heroNav) heroNav.ok(); return; }
             var s = strips[zone];
-            activate(s.current(), s.kindOf);
+            if (s) activate(s.current(), s.kindOf);
         },
         canHold: function () { return zone >= 0 && strips[zone] && (strips[zone].kindOf === "channel" || strips[zone].kindOf === "poster" || strips[zone].kindOf === "wide"); },
         longOk: function () {
@@ -339,7 +358,7 @@
         invalidate: function () {
             dirty = true;
             if (!visible) return;
-            if (TV.topNav() === TV.shell.screen) { clearTimeout(redrawTimer); var z = zone; render(); zone = Math.min(z, strips.length - 1); paint(); return; }
+            if (TV.topNav() === TV.shell.screen) { clearTimeout(redrawTimer); render(); return; }
             // Something is open over Home (the "Pick up where you left off?" question…): drawn again once it closes
             clearTimeout(redrawTimer);
             redrawTimer = setTimeout(function again() {
