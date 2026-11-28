@@ -91,7 +91,7 @@
         var cat = D.catalog(), adult = TV.pref("showAdult"), S = TV.smart, k = kindKey || "live";
         var all = (cat ? cat[k].cats : []).filter(function (c) { return (adult || !c.adult) && !c.off && (k === "live" || !D.catNameHidden(c.name)); });
         function item(c) {
-            return { label: (c.tag ? c.tag + " · " : "") + c.name + (c.count ? "  ·  " + c.count : ""), check: c.id === currentId, focus: c.id === currentId,
+            return { label: (c.tag ? c.tag + " · " : "") + c.name, labelCount: c.count || undefined, check: c.id === currentId, focus: c.id === currentId,
                      run: function () { onPick(c); } };
         }
         top = top || [];
@@ -111,7 +111,7 @@
         var other = by[""];
         if (other) { groups.splice(groups.indexOf(other), 1); groups.push(other); }    // the categories of no country last
         TV.menu(title || T("Category"), top.map(item).concat(groups.map(function (g) {
-            return { label: g.name + "  ·  " + g.cats.length, check: g.id === curGroup, focus: g.id === curGroup && top.every(function (t) { return t.id !== currentId; }),
+            return { label: g.name, labelCount: g.cats.length, check: g.id === curGroup, focus: g.id === curGroup && top.every(function (t) { return t.id !== currentId; }),
                      run: function () { TV.menu(g.name, g.cats.map(item)); } };
         })));
     }
