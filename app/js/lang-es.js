@@ -1030,6 +1030,8 @@ window.TV_LANG_ES = {
     "“{name}”: all its movies and series are here ({movies} movies, {series} series)":
         "«{name}»: ya están todas sus películas y series ({movies} películas, {series} series)",
     "HLS does not play with this provider: back to MPEG-TS": "HLS no funciona con este proveedor: vuelta a MPEG-TS",
+    "Guide Tab": "Pestaña Guía",
+    "Show the Guide tab in the top bar. Off: hide it without turning off programme information. In Light Mode, the TV Guide must also be enabled.": "Mostrar la pestaña Guía en la barra superior. Desactivado: se oculta sin desactivar la información de los programas. En modo ligero, la guía de TV también debe estar activada.",
     "Sports Tab": "Pestaña Deportes",
     "The Sports tab in the top bar. Off: it goes away, and Sports loads nothing at all.":
         "La pestaña Deportes de la barra superior. Desactivado: desaparece y Deportes no carga nada.",

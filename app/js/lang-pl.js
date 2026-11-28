@@ -984,6 +984,8 @@ window.TV_LANG_PL = {
     "“{name}” is ready. Its other movies and series keep coming in the background.": "Playlista „{name}” jest gotowa. Pozostałe filmy i seriale wczytują się w tle.",
     "“{name}”: all its movies and series are here ({movies} movies, {series} series)": "„{name}”: wszystkie filmy i seriale są już wczytane (filmy: {movies}, seriale: {series})",
     "HLS does not play with this provider: back to MPEG-TS": "HLS nie działa u tego dostawcy: powrót do MPEG-TS",
+    "Guide Tab": "Karta Przewodnik",
+    "Show the Guide tab in the top bar. Off: hide it without turning off programme information. In Light Mode, the TV Guide must also be enabled.": "Pokaż kartę Przewodnik na górnym pasku. Wyłączona: ukrywa kartę bez wyłączania informacji o programach. W trybie lekkim przewodnik TV również musi być włączony.",
     "Sports Tab": "Karta Sport",
     "The Sports tab in the top bar. Off: it goes away, and Sports loads nothing at all.": "Karta Sport na górnym pasku. Wyłączona: znika, a Sport niczego nie wczytuje.",
     "Your Guides": "Twoje przewodniki",

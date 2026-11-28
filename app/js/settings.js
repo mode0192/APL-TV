@@ -127,6 +127,7 @@
             } });
         group("display");
         rows.push(toggleRow(T("Sports Tab"), "sportsTab", T("The Sports tab in the top bar. Off: it goes away, and Sports loads nothing at all."), function () { TV.shell.retab(); }));
+        rows.push(toggleRow(T("Guide Tab"), "guideTab", T("Show the Guide tab in the top bar. Off: hide it without turning off programme information. In Light Mode, the TV Guide must also be enabled."), function () { TV.shell.retab(); }));
         group("filters");
         rows.push({ label: T("Adult Content"), value: TV.pref("showAdult") ? T("Shown") : T("Hidden"), desc: T("Categories and channels for adults are hidden everywhere."),
             run: function () {
