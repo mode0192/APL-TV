@@ -108,7 +108,7 @@
     TV.clamp = function (v, a, b) { return v < a ? a : (v > b ? b : v); };
 
     /* ---------- storage ---------- */
-    var PFX = "apltv.";
+    var PFX = "apltv.", restoringBackup = false;
     /* Read once from the screen's storage, then from memory (favorites, resume points… are read for every card) */
     var memo = {};
     TV.load = function (key, fallback) {
@@ -117,10 +117,11 @@
         return memo[key] === null ? fallback : memo[key];
     };
     TV.save = function (key, value) {
+        if (restoringBackup) return false;
         memo[key] = value;
         try { global.localStorage.setItem(PFX + key, JSON.stringify(value)); return true; } catch (e) { TV.log("save failed " + key + ": " + e.message); return false; }
     };
-    TV.drop = function (key) { delete memo[key]; try { global.localStorage.removeItem(PFX + key); } catch (e) {} };
+    TV.drop = function (key) { if (restoringBackup) return; delete memo[key]; try { global.localStorage.removeItem(PFX + key); } catch (e) {} };
 
     var DEFAULTS = { guideKeep: false, tvGuide: true, sportsTab: true, audioDelay: 0, pictureMode: "fit", language: "auto", sounds: true, showAdult: false, mergeQuality: true, chanOrder: "list", autoPreview: false, motion: true, startTab: "home", lastChannel: null, timeFormat: "24",
                      audioLang: "auto", audioLang2: "orig", subLang: "auto", subLang2: "off", subSize: "m", subColor: "white", subBg: "outline", subPos: "low", autoNext: false, resumePrompt: true, autoUpdate: true, screenSaver: "auto", tidyCats: true, tidyNames: true, kbLayout: "auto", timeshift: true, crashReports: "ask", lightMode: "auto" };
@@ -187,6 +188,7 @@
         },
         set: function (k, v) {
             return db().then(function (d) {
+                if (restoringBackup) return false;
                 if (!d) { mem[k] = v; return; }
                 return new Promise(function (resolve) {
                     try {
@@ -201,6 +203,7 @@
         /* Removes every key that starts with prefix (old caches), in the background */
         prune: function (prefix) {
             return db().then(function (d) {
+                if (restoringBackup) return 0;
                 if (!d) return 0;
                 return new Promise(function (resolve) {
                     var n = 0;
@@ -216,6 +219,7 @@
         },
         del: function (k) {
             return db().then(function (d) {
+                if (restoringBackup) return undefined;
                 if (!d) { delete mem[k]; return; }
                 return new Promise(function (resolve) {
                     try { var tx = d.transaction("kv", "readwrite"); tx.objectStore("kv").delete(k); tx.oncomplete = tx.onerror = function () { resolve(); }; } catch (e) { resolve(); }
@@ -223,6 +227,172 @@
             });
         }
     };
+
+
+    /* ---------- portable backup of the storage layer ----------
+       All portable local keys (TV.save / TV.setPref) and JSON-compatible records in TV.idb
+       are included automatically, including unknown future feature keys. New persistent app
+       features should use these shared stores; only a new storage mechanism or data format
+       would need a backup-format change. Never transfer executable updater bundles or
+       transient device diagnostics.
+       A versioned JSON-lines file is streamed one database record at a time, not a huge
+       in-memory copy of the entire movie/series catalog. */
+    TV.backup = (function () {
+        var FORMAT = "APL-TV-backup", VERSION = 1, CHUNK = 32768, MAX_LINE = 64 * 1024 * 1024;
+        var excluded = ["bundle", "blackbox", "helperPort", "crashRelay", "bigRefresh"];
+        function portable(key) {
+            return typeof key === "string" && key.indexOf(PFX) === 0 && key.length > PFX.length &&
+                excluded.indexOf(key.slice(PFX.length)) < 0 &&
+                ["__proto__", "constructor", "prototype"].indexOf(key.slice(PFX.length)) < 0;
+        }
+        function localSnapshot() {
+            var storage = global.localStorage, keys = [];
+            for (var i = 0; i < storage.length; i++) {
+                var key = storage.key(i);
+                if (portable(key)) keys.push(key);
+            }
+            return keys.sort().map(function (key) { return [key, storage.getItem(key)]; });
+        }
+        function replaceLocal(entries) {
+            var storage = global.localStorage;
+            localSnapshot().forEach(function (pair) { storage.removeItem(pair[0]); });
+            entries.forEach(function (pair) { storage.setItem(pair[0], pair[1]); });
+        }
+        function own(obj, key) { return Object.prototype.hasOwnProperty.call(obj, key); }
+        function valid(ok) { if (!ok) throw new Error("Invalid or unsupported APL TV backup"); }
+        function parse(text) {
+            return JSON.parse(text, function (key, value) {
+                valid(key !== "__proto__");
+                return value;
+            });
+        }
+        function validateLocal(record) {
+            valid(record && record.store === "local" && Array.isArray(record.entries));
+            var seen = Object.create(null);
+            record.entries.forEach(function (pair) {
+                valid(Array.isArray(pair) && pair.length === 2 && portable(pair[0]) &&
+                    typeof pair[1] === "string" && !seen[pair[0]]);
+                seen[pair[0]] = true;
+                // Validate the common JSON storage contract without enumerating features.
+                var value = pair[1] === "undefined" ? undefined : parse(pair[1]);
+                if (pair[0] === PFX + "prefs") valid(value && typeof value === "object" && !Array.isArray(value));
+                if (pair[0] === PFX + "sources") valid(Array.isArray(value));
+            });
+            return record.entries;
+        }
+        function output(write, record) {
+            var line = JSON.stringify(record) + "\n";
+            valid(line.length <= MAX_LINE);
+            for (var i = 0; i < line.length;) {
+                var end = Math.min(i + CHUNK, line.length), last = line.charCodeAt(end - 1);
+                if (end < line.length && last >= 0xd800 && last <= 0xdbff) end--;
+                if (write(line.slice(i, end)) === false) throw new Error("Backup write failed");
+                i = end;
+            }
+        }
+        function reader(read) {
+            var buffer = "", eof = false, checked = 0;
+            return function () {
+                for (;;) {
+                    var nl = buffer.indexOf("\n", checked);
+                    if (nl >= 0) {
+                        valid(nl <= MAX_LINE);
+                        var line = buffer.slice(0, nl);
+                        buffer = buffer.slice(nl + 1); checked = 0;
+                        return parse(line);
+                    }
+                    if (eof) {
+                        if (!buffer.length) return undefined;
+                        var tail = buffer; buffer = ""; checked = 0;
+                        return parse(tail);
+                    }
+                    checked = buffer.length;
+                    var part = read();
+                    if (typeof part !== "string") throw new Error("Backup read failed");
+                    if (!part.length) eof = true;
+                    else buffer += part;
+                    valid(checked <= MAX_LINE && buffer.length <= MAX_LINE + CHUNK + 1);
+                }
+            };
+        }
+        function writeBackup(write) {
+            if (restoringBackup) return Promise.reject(new Error("Restore in progress"));
+            return db().then(function (d) {
+                if (!d) throw new Error("IndexedDB unavailable");
+                var local = validateLocal({ store: "local", entries: localSnapshot() });
+                output(write, { format: FORMAT, version: VERSION, createdAt: new Date().toISOString(), appVersion: TV.VERSION || "" });
+                output(write, { store: "local", entries: local });
+                return new Promise(function (resolve, reject) {
+                    var tx = d.transaction("kv", "readonly"), count = 0, failure;
+                    tx.onabort = function () { reject(failure || tx.error || new Error("Backup read failed")); };
+                    tx.oncomplete = function () {
+                        try { output(write, { end: true, local: local.length, records: count }); resolve(); }
+                        catch (e) { reject(e); }
+                    };
+                    var rq = tx.objectStore("kv").openCursor();
+                    rq.onsuccess = function () {
+                        try {
+                            var c = rq.result;
+                            if (!c) return;
+                            valid(typeof c.key === "string");
+                            output(write, c.value === undefined ?
+                                { store: "kv", key: c.key, undefinedValue: true } :
+                                { store: "kv", key: c.key, value: c.value });
+                            count++; c.continue();
+                        } catch (e) { failure = e; tx.abort(); }
+                    };
+                });
+            });
+        }
+        function restoreBackup(read) {
+            if (restoringBackup) return Promise.reject(new Error("Restore in progress"));
+            restoringBackup = true;
+            return Promise.resolve().then(function () {
+                var next = reader(read), header = next();
+                valid(header && header.format === FORMAT && header.version === VERSION);
+                var local = validateLocal(next());
+                return db().then(function (d) {
+                    if (!d) throw new Error("IndexedDB unavailable");
+                    var oldLocal = localSnapshot();
+                    return new Promise(function (resolve, reject) {
+                        var tx = d.transaction("kv", "readwrite"), store = tx.objectStore("kv");
+                        var seen = Object.create(null), count = 0, failure, applied = false, complete = false;
+                        // Clear and restore are in ONE transaction. A malformed or truncated file aborts it,
+                        // so the old database survives. Roll localStorage back if that transaction fails.
+                        tx.onabort = function () {
+                            if (applied) {
+                                try { replaceLocal(oldLocal); } catch (e) { reject(new Error("Backup rollback failed")); return; }
+                            }
+                            reject(failure || tx.error || new Error("Backup restore failed"));
+                        };
+                        tx.oncomplete = function () { if (complete) resolve(); else reject(new Error("Incomplete backup")); };
+                        function fail(e) { failure = e; tx.abort(); }
+                        function step() {
+                            try {
+                                var r = next();
+                                valid(r && typeof r === "object");
+                                if (r.end === true) {
+                                    valid(r.local === local.length && r.records === count && next() === undefined);
+                                    applied = true;
+                                    replaceLocal(local);
+                                    complete = true;
+                                    return;
+                                }
+                                valid(r.store === "kv" && typeof r.key === "string" && !seen[r.key] &&
+                                    (own(r, "value") !== (r.undefinedValue === true)));
+                                seen[r.key] = true; count++;
+                                var req = store.put(r.undefinedValue === true ? undefined : r.value, r.key);
+                                req.onsuccess = step;
+                            } catch (e) { fail(e); }
+                        }
+                        store.clear().onsuccess = step;
+                    });
+                });
+            }).catch(function (e) { restoringBackup = false; throw e; });
+            // On success, writes from the old in-memory state stay blocked until the UI reloads.
+        }
+        return { write: writeBackup, restore: restoreBackup };
+    })();
 
     /* ---------- log (kept in memory; the helper service shows it to the PC while testing) ---------- */
     var logs = [];

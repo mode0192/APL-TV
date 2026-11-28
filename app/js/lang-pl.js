@@ -1124,5 +1124,21 @@ window.TV_LANG_PL = {
     "Your provider still counts the video you just left. APL TV keeps trying for a few minutes.": "Twój dostawca wciąż liczy wideo, które właśnie opuściłeś. APL TV próbuje ponownie przez kilka minut.",
     "Your provider still counts the video you just left. With an account for one screen, wait a few minutes, then try again.": "Twój dostawca wciąż liczy wideo, które właśnie opuściłeś. Przy koncie na jeden ekran odczekaj kilka minut i spróbuj ponownie.",
     "Your provider still counts the video you just left.": "Twój dostawca wciąż liczy wideo, które właśnie opuściłeś.",
-    "With an account for one screen, wait a few minutes, then try again.": "Przy koncie na jeden ekran odczekaj kilka minut i spróbuj ponownie."
+    "With an account for one screen, wait a few minutes, then try again.": "Przy koncie na jeden ekran odczekaj kilka minut i spróbuj ponownie.",
+    "Backup & Restore": "Kopia zapasowa i przywracanie",
+    "Save all your app data to a file, or restore it from a backup.": "Zapisz wszystkie dane aplikacji w pliku lub przywróć je z kopii.",
+    "Export Backup": "Eksportuj kopię zapasową",
+    "Save playlists, login details, settings, favorites, watch history and other saved app data. Keep the backup private; it is not encrypted.": "Zapisz playlisty, dane logowania, ustawienia, ulubione, historię i inne dane. Nie udostępniaj pliku — nie jest szyfrowany.",
+    "Import Backup": "Importuj kopię zapasową",
+    "Restore all saved data from an APL TV backup file. The existing app data will be replaced.": "Przywróć wszystkie dane z kopii APL TV. Obecne dane zostaną zastąpione.",
+    "Importing a backup replaces your current playlists, settings and saved data. APL TV will restart after a successful import.": "Import zastąpi obecne playlisty, ustawienia i dane. APL TV uruchomi się ponownie po udanym imporcie.",
+    "Backup failed": "Nie udało się utworzyć kopii",
+    "Import failed": "Import nie powiódł się",
+    "The backup file could not be saved.": "Nie udało się zapisać pliku kopii.",
+    "The file could not be restored. Make sure it is a complete, supported APL TV backup.": "Nie udało się przywrócić pliku. Sprawdź, czy kopia APL TV jest kompletna i obsługiwana.",
+    "Creating backup…": "Tworzenie kopii zapasowej…",
+    "Restoring backup…": "Przywracanie kopii…",
+    "Backup saved": "Kopia zapisana",
+    "Keep this file somewhere safe. It contains your playlist login details.": "Przechowuj plik w bezpiecznym miejscu. Zawiera dane logowania do playlist.",
+    "Install a newer APK to use backup files.": "Zainstaluj nowszy APK, aby używać kopii."
 };
