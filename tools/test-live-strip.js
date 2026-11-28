@@ -30,12 +30,17 @@ function list(n, index=0, left=true) {
 }
 let passed=0;
 function test(name,fn){fn();passed++;console.log("ok - "+name);}
+function onlyFocused(row,index){
+    const focused=Object.keys(row.cards).filter(k=>row.cards[k].classList.contains("is-focused")).map(Number);
+    assert.deepEqual(focused,index===null?[]:[index],"exactly the selected channel is highlighted");
+}
 function anchored(row,index){
     assert.equal(row.index,index);assert.equal(row.current().id,index);
     assert.equal(row.scroll,index*336);
     assert.equal(row.inner.style.transform,"translateX("+(-index*336)+"px)");
     assert.equal(parseFloat(row.cards[index].style.left)-row.scroll,0);
     assert(row.cards[index].classList.contains("is-focused"));
+    onlyFocused(row,index);
 }
 test("First Right moves the cards immediately and keeps focus at the left anchor",()=>{
     const {row,changes}=list(50),first=row.cards[0],before=ticks;
@@ -64,6 +69,25 @@ test("Reopening a list at an existing channel uses the same left anchor",()=>{
 test("Other horizontal lists retain their default anchor",()=>{
     const {row}=list(50,0,false);
     row.move(1);assert.equal(row.scroll,0);row.move(1);assert.equal(row.scroll,336);
+});
+test("Moving left onto a newly created card removes the previous white focus border",()=>{
+    const {row}=list(50,12);
+    assert.equal(row.cards[11],undefined,"previous channel is not rendered yet");
+    const previous=row.cards[12];
+    assert.equal(row.move(-1),true);
+    anchored(row,11);
+    assert(!previous.classList.contains("is-focused"),"old channel must lose focus");
+    for(let i=10;i>=0;i--){assert.equal(row.move(-1),true);anchored(row,i);}
+});
+test("Reversing repeatedly and jumping to a distant channel never leaves a second focus border",()=>{
+    const {row}=list(100,10);
+    for(const i of [9,10,8,9,7,40,39,38,39,4,3,2,1,0]){
+        row.focus(i);anchored(row,i);
+    }
+    row.setActive(false);onlyFocused(row,null);
+    row.focus(26);onlyFocused(row,null);
+    row.setActive(true);onlyFocused(row,26);
+    row.refresh();anchored(row,26);
 });
 test("Live TV opts into the first-position anchor",()=>{
     const s=fs.readFileSync(path.join(__dirname,"../app/js/live.js"),"utf8");
