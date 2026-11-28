@@ -81,8 +81,8 @@
         return list;
     }
     function openLiveCategoryPicker(onPick) {
-        var cur = cats[catIndex] && cats[catIndex].id;
-        pickCategory(cur, onPick, cats.filter(function (c) { return c.id === "all" || c.mine; }));
+        var selected = cats[rememberedCategoryIndex()];
+        pickCategory(selected && selected.id, onPick, cats.filter(function (c) { return c.id === "all" || c.mine; }));
     }
     /* Every category of your channels in a vertical list, by country or region when there are many.
        Used by Live TV (its first chip), the Guide, and Movies and Series (kindKey "movies" or "series", after their
@@ -119,7 +119,7 @@
     // All Channels, provider categories and personal groups use the first chip.
     function selectedChip() { return catIndex >= 3 ? 0 : catIndex; }
     function buildChips() {
-        var selected = cats[catIndex], picker = selectedChip() === 0 && selected && selected.id !== "pick" ? selected : cats[0];
+        var picker = cats[rememberedCategoryIndex()] || cats[0];
         chipStrip.innerHTML = "";
         chipEls = cats.slice(0, 3).map(function (c, i) {
             var label = i === 0 ? picker : c;
@@ -150,6 +150,12 @@
         for (var i = 0; i < cats.length; i++) if (cats[i].id === id) return i;
         return -1;
     }
+    // Keep the picker choice separate from Favorites/Recent and from the loaded filter.
+    function rememberedCategoryIndex() {
+        if (catIndex >= 3 && cats[catIndex]) return catIndex;
+        var index = categoryIndex(TV.pref("liveLastCategory"));
+        return index >= 3 ? index : categoryIndex("all");
+    }
     function rebuildChips() {
         var selected = cats[catIndex] && cats[catIndex].id;
         cats = categories();
@@ -159,12 +165,12 @@
         buildChips(); paintChips();
         return moved;
     }
-    function chooseCategory(index) {
+    function chooseCategory(index, stayOnChips) {
         if (!cats[index] || cats[index].id === "pick") return;
         var changed = catIndex !== index;
         catIndex = index; chipIndex = selectedChip();
         if (changed) { buildChips(); loadCategory(); }
-        zone = cards.items.length ? "cards" : "chips";
+        zone = !stayOnChips && cards.items.length ? "cards" : "chips";
         cards.setActive(zone === "cards"); paintChips();
     }
     function focusedCategory() {
@@ -175,6 +181,7 @@
         if (!c || c.id === "pick") return;
         TV.uncalm(infoTimer);
         TV.setPref("liveCat", c.id);
+        if (c.id !== "fav" && c.id !== "recent" && TV.pref("liveLastCategory") !== c.id) TV.setPref("liveLastCategory", c.id);
         var items = D.channelsIn(c.id), idx = 0;
         var want = keepId || (playing && playing.id);
         if (want) for (var i = 0; i < items.length; i++) if (items[i].id === want || (items[i].variants && items[i].variants.some(function (v) { return v.id === want; }))) { idx = i; break; }
@@ -534,7 +541,8 @@
                 if (code === K.LEFT || code === K.RIGHT) {
                     var n = chipIndex + (code === K.LEFT ? -1 : 1);
                     if (n < 0 || n >= chipEls.length) { TV.sound.edge(); return true; }
-                    chipIndex = n; TV.sound.tick(); paintChips();
+                    chipIndex = n; TV.sound.tick();
+                    chooseCategory(n === 0 ? rememberedCategoryIndex() : n, true);
                     return true;
                 }
                 if (code === K.DOWN) { if (cards.items.length) { chipIndex = selectedChip(); zone = "cards"; cards.setActive(true); paintChips(); TV.sound.tick(); } else TV.sound.edge(); return true; }

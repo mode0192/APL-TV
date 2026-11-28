@@ -55,12 +55,19 @@
             return c && c.name ? c.name : "";
         }
         // a category that is still there and shown (a genre always is; one of the provider's may have gone or been hidden)
-        function exists(id) { var c; return !inList(id) || (automaticGroups() && String(id).indexOf("g:") === 0) || id === "all" || !!((c = catIn(id)) && c.name && !c.off); }
+        function exists(id) { var c; return !inList(id) || (automaticGroups() && String(id).indexOf("g:") === 0) || id === "all" || !!((c = catIn(id)) && c.name && !c.off && (TV.pref("showAdult") || !c.adult) && !D.catNameHidden(c.name)); }
+        // Each view remembers its picker selection independently of New, Top Rated and My List.
+        function rememberedCategory() {
+            var active = categorySelection(TV.pref(key + "Cat"));
+            if (inList(active) && exists(active)) return active;
+            var last = categorySelection(TV.pref(key + "LastCategory"));
+            return inList(last) && exists(last) ? last : "all";
+        }
         function buildChips() {
             var sort = sortNow(), sortName = sort === "default" ? T("Sort") : SORTS.filter(function (s) { return s[0] === sort; })[0][1];
             chips = [{ id: "recent", name: T("New") }, { id: "top", name: T("Top Rated") }, { id: "mylist", name: T("My List") }];
             if (D.recentlyWatched(key).length) chips.push({ id: "watched", name: T("Recently Watched") });
-            var cur = categorySelection(TV.pref(key + "Cat")), here = inList(cur) ? nameOf(cur) : "";
+            var here = nameOf(rememberedCategory());
             chips.unshift({ id: "genres", name: here || (automaticGroups() && genreList && genreList.length ? T("Genres") : T("Categories")) });
             chips.push({ id: "sort", name: sortName });
             if (automaticGroups() && !genreList) TV.meta.genres(kind === "movies" ? "movie" : "tv").then(function (l) { genreList = l; if (visible && automaticGroups() && D.catalog() && D.sources().length) { var keep = chips[chipIndex] && chips[chipIndex].id; buildChips(); selectChip(keep); paintChips(); } });
@@ -82,7 +89,7 @@
         }
         /* The list: the genres, then the provider's categories (by country when there are many, as in Live TV) */
         function openGenres() {
-            var cur = categorySelection(catId);
+            var cur = rememberedCategory();
             function pick(id) {
                 load(id); buildChips(); paintChips();
                 if (grid.items.length) { zone = "grid"; grid.setActive(true); paintChips(); }
@@ -95,7 +102,7 @@
             TV.menu(T("Genres"), genreList.map(function (g) {
                 var id = "g:" + g.id;
                 return { label: g.name, check: id === cur, focus: id === cur, run: function () { pick(id); } };
-            }).concat([{ label: T("Provider's Categories"), icon: "list", focus: inList(cur) && !mine, run: provider }]));
+            }).concat([{ label: T("Provider's Categories"), icon: "list", check: inList(cur) && !mine, focus: inList(cur) && !mine, run: provider }]));
         }
 
         /* Sort: the same titles in another order, for every category. Remembered for Movies and Series apart. */
@@ -156,6 +163,7 @@
             if (id === "sort" || id === "genres") return;
             catId = id;
             TV.setPref(key + "Cat", id);
+            if (inList(id) && exists(id) && TV.pref(key + "LastCategory") !== id) TV.setPref(key + "LastCategory", id);
             var items = sorted(D.itemsIn(key, id));
             if (keep) grid.update(items); else grid.set(items, 0);
             grid.setActive(zone === "grid" && TV.shell.focusOn() === "view");
@@ -200,7 +208,9 @@
             }
             buildChips();
             var want = categorySelection(TV.pref(key + "Cat")) || "recent";
+            if (inList(want) && !exists(want)) want = rememberedCategory();
             load(want !== "sort" && want !== "genres" && exists(want) ? want : "recent", keep);
+            selectChip(catId); paintChips();
         }
 
         var view = {
@@ -220,8 +230,12 @@
                     if (code === K.LEFT || code === K.RIGHT) {
                         var n = chipIndex + (code === K.LEFT ? -1 : 1);
                         if (n < 0 || n >= chips.length) { TV.sound.edge(); return true; }
-                        // Move focus only. A different category is selected by OK, never by Down.
-                        chipIndex = n; TV.sound.tick(); paintChips();
+                        chipIndex = n; TV.sound.tick();
+                        var target = chips[n].id;
+                        // Sort is a command, not a content filter; OK opens it.
+                        if (target === "genres") target = rememberedCategory();
+                        if (target !== "sort" && target !== catId) load(target);
+                        else paintChips();
                         return true;
                     }
                     if (code === K.DOWN) {
@@ -256,7 +270,7 @@
             longOk: function () {
                 if (zone === "chips") {             // OK held on the list's chip, on one of the provider's categories: hide it, or its whole country
                     TV.categoryMenu(provCat(), function () {
-                        buildChips(); load(exists(catId) ? catId : "recent"); zone = "chips"; paintChips();
+                        buildChips(); load(exists(catId) ? catId : rememberedCategory()); zone = "chips"; selectChip(catId); paintChips();
                     });
                     return;
                 }
