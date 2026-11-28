@@ -32,6 +32,10 @@ public class MainActivity extends Activity {
     private WebView web;
     private Player player;
     private Helper helper;
+    private final BackupFiles backups = new BackupFiles(this, (status, detail) -> {
+        WebView w = web;
+        if (w != null) w.evaluateJavascript("window.__aplBackupPicked&&window.__aplBackupPicked(" + JSONObject.quote(status) + "," + JSONObject.quote(detail) + ")", null);
+    });
     private volatile boolean editing = false;
     // What APL TV was opened for (APL Launcher's Top Shelf: resume=<title>, channel=<channel>…), read once by the page
     private volatile String request = "";
@@ -346,6 +350,10 @@ public class MainActivity extends Activity {
 
     /* ---------- the page's link to Android ---------- */
     public class Bridge {
+        @JavascriptInterface public void backupChoose(boolean save, String name) { runOnUiThread(() -> backups.choose(save, name)); }
+        @JavascriptInterface public boolean backupWrite(String chunk) { return backups.write(chunk); }
+        @JavascriptInterface public String backupRead() { return backups.read(); }
+        @JavascriptInterface public boolean backupFinish(boolean success) { return backups.finish(success); }
         @JavascriptInterface public String platform() { return "android"; }
         /* "Sony BRAVIA XR A80L": for js/saver.js, which recognises OLED TV sets by their name */
         @JavascriptInterface public String model() { return android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL; }
@@ -427,6 +435,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void restore() { player.restore(); }
     }
 
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        backups.onResult(requestCode, resultCode, data);
+    }
+
     @Override protected void onPause() {
         super.onPause();
         if (web == null) return;
@@ -445,6 +458,7 @@ public class MainActivity extends Activity {
     }
     @Override
     protected void onDestroy() {
+        backups.finish(false);
         if (helper != null) helper.stop();
         if (player != null) player.release();
         if (web != null) { web.removeJavascriptInterface("APLAndroid"); web.destroy(); }

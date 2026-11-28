@@ -93,6 +93,8 @@
             desc: T("When the sound and the picture don't match: later if you hear the words before the lips move, earlier if after. Applies at once, even while watching."),
             run: function () { choose(T("Sound Delay (AV Sync)"), "audioDelay", delaySteps().map(function (n) { return [n, delayLabel(n)]; })); } });
         rows.push({ section: T("Display") });
+        rows.push({ label: T("Backup & Restore"), icon: "list", acc: "chevron",
+            desc: T("Save all your app data to a file, or restore it from a backup."), run: function () { push(backupPage()); } });
         // js/core.js TV.SMALL: Automatic follows the memory of the device; a change restarts APL TV
         var LIGHT = [["auto", T("Automatic")], ["on", T("On")], ["off", T("Off")]], ram = TV.RAM_MB ? (TV.RAM_MB / 1024).toFixed(1).replace(".", TV.lang === "en" ? "." : ",") + " " + T("GB") : "";
         if (TV.ANDROID) rows.push({ label: T("Light Mode"), acc: "chevron",
@@ -244,6 +246,109 @@
         return "<div class='subprev subSize-" + TV.pref("subSize") + " subColor-" + TV.pref("subColor") + " subBg-" + TV.pref("subBg") + " subPos-" + TV.pref("subPos") + "'>" +
             "<div class='osd__subs'><span>" + esc(T("This is how subtitles look.")) + "</span></div></div>";
     }
+    /* ---------- backup and restore ---------- */
+    var backupBusy = false;
+    function backupPage() {
+        return { title: T("Backup & Restore"), icon: "list", desc: T("Save all your app data to a file, or restore it from a backup."), rows: [
+            { label: T("Export Backup"), acc: "chevron",
+                desc: T("Save playlists, login details, settings, favorites, watch history and other saved app data. Keep the backup private; it is not encrypted."),
+                run: function () { chooseBackup(true); } },
+            { label: T("Import Backup"), acc: "chevron",
+                desc: T("Restore all saved data from an APL TV backup file. The existing app data will be replaced."),
+                run: function () {
+                    TV.alert({ title: T("Import Backup"), message: T("Importing a backup replaces your current playlists, settings and saved data. APL TV will restart after a successful import."), buttons: [
+                        { label: T("Cancel") }, { label: T("Import Backup"), danger: true, run: function () { chooseBackup(false); } }] });
+                } }
+        ] };
+    }
+    function backupName() {
+        return "APL-TV-Backup-" + new Date().toISOString().replace(/[:.]/g, "-") + ".apltv-backup";
+    }
+    function backupError(save, detail) {
+        TV.alert({ title: save ? T("Backup failed") : T("Import failed"), message:
+            (save ? T("The backup file could not be saved.") : T("The file could not be restored. Make sure it is a complete, supported APL TV backup.")) +
+            (detail ? "\n\n" + detail : "") });
+    }
+    function runBackup(save, transfer, finish, detail) {
+        backupBusy = true;
+        var rootA = TV.$("alert"), blocker = { key: function () {} };
+        rootA.innerHTML = "";
+        var box = el("div", "alert__box");
+        box.innerHTML = "<div class='osd__spin' style='margin:0 auto 40px'></div><h2 class='alert__title'>" +
+            esc(save ? T("Creating backup…") : T("Restoring backup…")) + "</h2>";
+        rootA.appendChild(box); rootA.classList.add("is-open"); TV.pushNav(blocker);
+        function close() { rootA.classList.remove("is-open"); TV.popNav(blocker); backupBusy = false; }
+        // Paint the progress panel before beginning the potentially large catalog transfer.
+        setTimeout(function () {
+            Promise.resolve().then(function () {
+                return save ? TV.backup.write(transfer) : TV.backup.restore(transfer);
+            }).then(function () {
+                var ok = finish(true);
+                if (save && ok === false) throw new Error("Backup close failed");
+                if (!save) { global.location.reload(); return; }
+                close();
+                TV.alert({ title: T("Backup saved"), message: T("Keep this file somewhere safe. It contains your playlist login details.") + (detail ? "\n\n" + detail : "") });
+            }).catch(function () {
+                try { finish(false); } catch (e) {}
+                close(); backupError(save, "");
+            });
+        }, 60);
+    }
+    function chooseBackup(save) {
+        if (backupBusy) return;
+        var name = backupName(), B = global.APLAndroid;
+        if (TV.ANDROID) {
+            if (!B || typeof B.backupChoose !== "function") {
+                TV.alert({ title: T("Backup & Restore"), message: T("Install a newer APK to use backup files.") }); return;
+            }
+            backupBusy = true;
+            global.__aplBackupPicked = function (status, detail) {
+                global.__aplBackupPicked = null;
+                backupBusy = false;
+                if (status === "cancel") return;
+                if (status !== "ready") { backupError(save, detail); return; }
+                runBackup(save, save ? function (chunk) { return B.backupWrite(chunk); } : function () { return B.backupRead(); },
+                    function (ok) { return B.backupFinish(ok); }, detail);
+            };
+            try { B.backupChoose(save, name); }
+            catch (e) { global.__aplBackupPicked = null; backupBusy = false; backupError(save, ""); }
+            return;
+        }
+        // Desktop/web platforms use their browser's file controls. Some TV web engines have no file picker.
+        if (save) {
+            var parts = [];
+            runBackup(true, function (chunk) { parts.push(chunk); return true; }, function (ok) {
+                if (!ok) { parts = []; return false; }
+                var url = global.URL.createObjectURL(new Blob(parts, { type: "application/octet-stream" }));
+                parts = [];
+                var a = document.createElement("a"); a.href = url; a.download = name;
+                document.body.appendChild(a); a.click(); document.body.removeChild(a);
+                setTimeout(function () { global.URL.revokeObjectURL(url); }, 30000);
+                return true;
+            }, "");
+        } else {
+            var input = document.createElement("input");
+            input.type = "file"; input.accept = ".apltv-backup,application/octet-stream"; input.style.display = "none";
+            function dispose() { if (input.parentNode) input.parentNode.removeChild(input); }
+            input.addEventListener("cancel", dispose);
+            input.addEventListener("change", function () {
+                var file = input.files && input.files[0]; dispose();
+                if (!file || backupBusy) return;
+                backupBusy = true;
+                var reader = new FileReader();
+                reader.onerror = function () { backupBusy = false; backupError(false, ""); };
+                reader.onload = function () {
+                    var text = String(reader.result), pos = 0;
+                    runBackup(false, function () { var chunk = text.slice(pos, pos + 32768); pos += chunk.length; return chunk; },
+                        function () { text = ""; return true; }, "");
+                };
+                reader.readAsText(file);
+            });
+            document.body.appendChild(input);
+            try { input.click(); } catch (e) { dispose(); backupError(false, ""); }
+        }
+    }
+
     function themesPage() {
         var on = D.themesOn();
         var rows = TV.meta.themes().map(function (t) {

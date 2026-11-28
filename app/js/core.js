@@ -291,7 +291,7 @@
                         return JSON.parse(line);
                     }
                     if (eof) {
-                        if (!buffer.length) return null;
+                        if (!buffer.length) return undefined;
                         var tail = buffer; buffer = ""; checked = 0;
                         return JSON.parse(tail);
                     }
@@ -361,7 +361,7 @@
                                 var r = next();
                                 valid(r && typeof r === "object");
                                 if (r.end === true) {
-                                    valid(r.local === local.length && r.records === count && next() === null);
+                                    valid(r.local === local.length && r.records === count && next() === undefined);
                                     applied = true;
                                     replaceLocal(local);
                                     complete = true;
