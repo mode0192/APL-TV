@@ -42,6 +42,9 @@ function fixture(prefs={}, grouped=false) {
     showInfo=function(){};schedulePreview=function(){};
     TV.filterFixture=function(){return {chips:chipEls, cats:cats, index:chipIndex, cards:cards, category:cats[catIndex]&&cats[catIndex].id};};
 })(window);`);
+    const ui=source("ui"), start=ui.indexOf("    TV.filterFade = function");
+    assert(start>=0);
+    vm.runInContext("var TV=window.TV;\n"+ui.slice(start,ui.indexOf("    /* ---------- backdrop",start)),context);
     vm.runInContext(live,context);vm.runInContext(source("vod"),context);
     return {TV,D,data,prefs,calls,menus,grids,roots,live:()=>TV.filterFixture(),last:()=>menus.at(-1)};
 }
@@ -90,5 +93,46 @@ test("Movies and Series remember different categories and recover from removed c
 test("Grouped picker retains the current group and category",()=>{
     const f=fixture({liveCat:"fav",liveLastCategory:"live:b",autoCategoryGroups:true},true),v=start(f,"live");
     v.key(K.LEFT);v.ok();const group=checked(f.last(),"Egypt");group.run();checked(f.last(),"live B");
+});
+function fade(root) {
+    const a=root.classList.contains("filter-in-a"), b=root.classList.contains("filter-in-b");
+    assert(!(a&&b));return a?"a":b?"b":null;
+}
+test("Live filter changes animate without replacing the bar or delaying navigation",()=>{
+    const f=fixture({liveCat:"fav",liveLastCategory:"live:b"}),v=start(f,"live"),root=f.roots.get("v-live");
+    const chips=f.live().chips.slice();
+    assert.equal(fade(root),null);
+    v.key(K.LEFT);assert.equal(fade(root),"a");assert.equal(f.live().category,"live:b");
+    v.key(K.RIGHT);assert.equal(fade(root),"b");assert.equal(f.live().category,"fav");
+    v.key(K.RIGHT);assert.equal(fade(root),"a");assert.equal(f.live().category,"recent");
+    assert.deepEqual(f.live().chips,chips);assert(f.live().chips.every((c,i)=>c===chips[i]));
+    v.key(K.DOWN);assert.equal(fade(root),"a");assert.equal(f.live().cards.active,true);
+    v.hide();assert.equal(fade(root),null);
+});
+for(const key of ["movies","series"])test(key+" uses an interruptible fade on real filter changes only",()=>{
+    const f=fixture({[key+"Cat"]:key+":b",autoCategoryGroups:false}),v=start(f,key),root=f.roots.get("v-"+key);
+    assert.equal(fade(root),null);
+    v.key(K.RIGHT);assert.equal(fade(root),"a");assert.equal(f.prefs[key+"Cat"],"recent");
+    v.key(K.RIGHT);assert.equal(fade(root),"b");assert.equal(f.prefs[key+"Cat"],"top");
+    v.key(K.LEFT);assert.equal(fade(root),"a");assert.equal(f.prefs[key+"Cat"],"recent");
+    v.key(K.LEFT);assert.equal(fade(root),"b");assert.equal(f.prefs[key+"Cat"],key+":b");
+    v.ok();assert.equal(fade(root),"b");checked(f.last(),key+" B");
+    f.last().items.find(x=>x.label.includes(key+" A")).run();assert.equal(fade(root),"a");
+    v.key(K.UP);focusVod(f,key,v,"Recently Watched");const before=fade(root);
+    focusVod(f,key,v,"Sort");assert.equal(fade(root),before);
+    v.hide();assert.equal(fade(root),null);
+});
+test("Animations disabled leaves content selection immediate, with no fade",()=>{
+    const f=fixture({liveCat:"fav",liveLastCategory:"live:b",moviesCat:"movies:a",motion:false,autoCategoryGroups:false});
+    const l=start(f,"live");l.key(K.LEFT);assert.equal(f.live().category,"live:b");assert.equal(fade(f.roots.get("v-live")),null);
+    const m=start(f,"movies");m.key(K.RIGHT);assert.equal(f.prefs.moviesCat,"recent");assert.equal(fade(f.roots.get("v-movies")),null);
+});
+test("Filter fade uses the main view's duration, easing and reduced-motion rule",()=>{
+    const css=fs.readFileSync(path.join(__dirname,"../app/css/tv.css"),"utf8");
+    assert.match(css,/\.view\.is-on\s*\{[^}]*animation:\s*viewIn 260ms var\(--ease\)/);
+    for(const name of ["viewIn","filterIn"])assert.match(css,new RegExp("@keyframes "+name+" \\{ from \\{ opacity: 0; \\} to \\{ opacity: 1; \\} \\}"));
+    assert.match(css,/\.filter-in-a\s*>\s*\.vod__grid[^\{]*\{[^}]*animation:\s*viewIn 260ms var\(--ease\)/);
+    assert.match(css,/\.filter-in-b\s*>\s*\.vod__grid[^\{]*\{[^}]*animation:\s*filterIn 260ms var\(--ease\)/);
+    assert.match(css,/\.reduce-motion[^\{]*\{[^}]*animation:\s*none !important/);
 });
 console.log(passed+"/"+passed+" filter navigation regressions passed");

@@ -84,7 +84,9 @@
         function openGenres() {
             var cur = rememberedCategory();
             function pick(id) {
+                var changed = id !== catId;
                 load(id); buildChips(); paintChips();
+                if (changed) TV.filterFade(root);
                 if (grid.items.length) { zone = "grid"; grid.setActive(true); paintChips(); }
             }
             function provider() {
@@ -213,7 +215,7 @@
                 coverStale = false;
                 TV.bg("", "dark");
             },
-            hide: function () { visible = false; TV.meta.clearQueue(); TV.$("bg").classList.remove("is-dark"); },
+            hide: function () { visible = false; TV.filterFade(root, true); TV.meta.clearQueue(); TV.$("bg").classList.remove("is-dark"); },
             enter: function () { selectChip(catId); zone = grid.items.length ? "grid" : "chips"; paintChips(); grid.setActive(zone === "grid"); },
             blur: function () { grid.setActive(false); paintChips(); },
             key: function (code) {
@@ -226,8 +228,9 @@
                         var target = chips[n].id;
                         // Sort is a command, not a content filter; OK opens it.
                         if (target === "genres") target = rememberedCategory();
-                        if (target !== "sort" && target !== catId) load(target);
-                        else paintChips();
+                        if (target !== "sort" && target !== catId) {
+                            load(target); TV.filterFade(root);
+                        } else paintChips();
                         return true;
                     }
                     if (code === K.DOWN) {

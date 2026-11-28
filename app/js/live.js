@@ -135,7 +135,7 @@
         var changed = catIndex !== index;
         catIndex = index;
         if (!stayOnChips) chipIndex = index;
-        if (changed) loadCategory();
+        if (changed) { loadCategory(); TV.filterFade(root); }
         zone = !stayOnChips && cards.items.length ? "cards" : "chips";
         cards.setActive(zone === "cards"); paintChips();
     }
@@ -462,6 +462,7 @@
         },
         hide: function () {
             visible = false;
+            TV.filterFade(root, true);
             clearTimeout(previewTimer);
             document.body.classList.remove("in-live");
             if (!TV.osd.isOpen() && !TV.multiview.isOpen()) { TV.player.stop(); playing = null; }

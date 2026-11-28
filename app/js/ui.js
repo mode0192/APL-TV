@@ -12,6 +12,19 @@
 
     var TV = global.TV, el = TV.el, esc = TV.esc, T = TV.t;
 
+    /* ---------- filter switching ---------- */
+    // Match the main views' fade, restarting it on each selection without forcing layout
+    // or queuing timers. Alternating identical animation names also works on older TV engines.
+    TV.filterFade = function (root, reset) {
+        var a = "filter-in-a", b = "filter-in-b";
+        if (reset || TV.pref("motion") === false) {
+            root.classList.remove(a); root.classList.remove(b); return;
+        }
+        var flip = root.classList.contains(a);
+        root.classList.toggle(a, !flip);
+        root.classList.toggle(b, flip);
+    };
+
     /* ---------- backdrop ---------- */
     var bgFlip = false, bgUrl = "", bgTimer = null;
     TV.bg = function (url, mode) {
