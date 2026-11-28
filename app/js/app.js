@@ -32,8 +32,8 @@
         mediaIds = media.map(function (t) { return t.id + "=" + t.label; }).join(",");
         // Settings > Display > Sports Tab off (#25): no Sports tab, and nothing of Sports ever loads (it loads when shown)
         var base = BASE.filter(function (t) { return t.id !== "sports" || TV.pref("sportsTab") !== false; });
-        // little memory (core.js TV.SMALL): the TV guide off takes its tab away too
-        if (TV.SMALL && TV.pref("tvGuide") === false) base = base.filter(function (t) { return t.id !== "guide"; });
+        // Hide the tab independently of EPG data; preserve the existing Light Mode rule.
+        if (TV.pref("guideTab") === false || (TV.SMALL && TV.pref("tvGuide") === false)) base = base.filter(function (t) { return t.id !== "guide"; });
         var after = base.map(function (t) { return t.id; }).indexOf("series") + 1;
         TABS = base.slice(0, after).concat(media, base.slice(after));
         var nav = TV.$("tabs");

@@ -932,6 +932,8 @@ window.TV_LANG_IT = {
     "“{name}” is ready. Its other movies and series keep coming in the background.": "“{name}” è pronta. Gli altri film e serie continuano ad arrivare in sottofondo.",
     "“{name}”: all its movies and series are here ({movies} movies, {series} series)": "“{name}”: sono arrivati tutti i film e le serie ({movies} film, {series} serie)",
     "HLS does not play with this provider: back to MPEG-TS": "HLS non funziona con questo fornitore: si torna a MPEG-TS",
+    "Guide Tab": "Scheda Guida",
+    "Show the Guide tab in the top bar. Off: hide it without turning off programme information. In Light Mode, the TV Guide must also be enabled.": "Mostra la scheda Guida nella barra in alto. Disattivata: nasconde la scheda senza disattivare le informazioni sui programmi. In modalità leggera, anche la guida TV deve essere attiva.",
     "Sports Tab": "Scheda Sport",
     "The Sports tab in the top bar. Off: it goes away, and Sports loads nothing at all.": "La scheda Sport nella barra in alto. Disattivata: sparisce, e Sport non carica più nulla.",
     "Your Guides": "Le tue guide",
