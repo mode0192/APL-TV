@@ -167,9 +167,15 @@
     }
     function chooseCategory(index, stayOnChips) {
         if (!cats[index] || cats[index].id === "pick") return;
-        var changed = catIndex !== index;
+        var changed = catIndex !== index, previousPicker = rememberedCategoryIndex();
         catIndex = index; chipIndex = selectedChip();
-        if (changed) { buildChips(); loadCategory(); }
+        if (changed) {
+            // Favorites/Recent do not change the category label. Keep these chip nodes
+            // mounted so their focus and background transitions are not interrupted.
+            if (previousPicker !== rememberedCategoryIndex()) buildChips();
+            loadCategory();
+            TV.filterFade(root);
+        }
         zone = !stayOnChips && cards.items.length ? "cards" : "chips";
         cards.setActive(zone === "cards"); paintChips();
     }
@@ -525,6 +531,7 @@
         },
         hide: function () {
             visible = false;
+            TV.filterFade(root, true);
             clearTimeout(previewTimer);
             if (emptyMode) TV.$("bg").classList.remove("is-dark");
             document.body.classList.remove("in-live");
