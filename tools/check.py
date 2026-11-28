@@ -101,6 +101,13 @@ if r.returncode != 0:
 else:
     print(r.stdout.strip().splitlines()[-1])
 
+# ---- Home featured banner visibility ----
+r = subprocess.run(["node", os.path.join(ROOT, "tools", "test-home-featured.js")], capture_output=True, text=True)
+if r.returncode != 0:
+    errors.append("Home featured banner regressions:\n" + r.stdout.strip() + "\n" + r.stderr.strip())
+else:
+    print(r.stdout.strip().splitlines()[-1])
+
 # ---- translations ----
 keys = []
 for s in scripts:

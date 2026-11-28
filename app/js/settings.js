@@ -127,6 +127,7 @@
             } });
         group("display");
         rows.push(toggleRow(T("Sports Tab"), "sportsTab", T("The Sports tab in the top bar. Off: it goes away, and Sports loads nothing at all."), function () { TV.shell.retab(); }));
+        rows.push(toggleRow(T("Home Featured Banner"), "homeFeatured", T("Show the featured movie or series, its background and buttons on Home. Off: start with your Home rows."), function () { TV.views.home.invalidate(); }));
         rows.push({ label: T("Home Rows"), icon: "list", acc: "chevron", desc: T("Choose which rows appear on Home and in what order."), run: function () { push(homeRowsPage()); } });
         rows.push(toggleRow(T("Guide Tab"), "guideTab", T("Show the Guide tab in the top bar. Off: hide it without turning off programme information. In Light Mode, the TV Guide must also be enabled."), function () { TV.shell.retab(); }));
         group("filters");

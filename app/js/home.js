@@ -16,6 +16,11 @@
     var genreNames = {}, genresAsked = false;
     var root, page, heroEl, rowsEl, heroNav, strips = [], zone = -1, featured = [], heroIndex = 0, heroTimer = null, heroBgRequest = 0, visible = false, dirty = true;
 
+    function bannerEnabled() { return TV.pref("homeFeatured") !== false; }
+    function clearFeaturedBackground() {
+        if (TV.clearBg) TV.clearBg(); else TV.bg("");
+    }
+
     function build() {
         root = TV.$("v-home");
         root.innerHTML = "";
@@ -27,6 +32,10 @@
     }
 
     function empty() {
+        clearInterval(heroTimer); heroTimer = null;
+        featured = []; heroIndex = 0; zone = -1;
+        page.classList.remove("is-rows");
+        page.style.transform = "translateY(0)";
         clearTimeout(rowTimer); rowTimer = null; rowQueue = []; emptyRows = null;
         page.innerHTML = "";
         var e = el("div", "empty");
@@ -76,10 +85,10 @@
     function backdrops(it, m) { return TV.imageUrls([m && m.backdrops, m && m.backdrop, it && it.backdrop]); }
     /* The backdrop of a banner title, only once its rating is known to be fine; an adult-rated one leaves */
     function heroBg(item, urls) {
-        if (!visible || zone !== -1 || featured[heroIndex] !== item) return;
+        if (!bannerEnabled() || !visible || zone !== -1 || featured[heroIndex] !== item) return;
         var my = ++heroBgRequest;
         function ready(ok) {
-            if (my !== heroBgRequest || !visible || zone !== -1 || featured[heroIndex] !== item) return;
+            if (my !== heroBgRequest || !bannerEnabled() || !visible || zone !== -1 || featured[heroIndex] !== item) return;
             if (!ok) { dropFeatured(item); return; }
             // An empty set clears the previous title instead of keeping unrelated artwork.
             TV.bg(urls);
@@ -102,7 +111,7 @@
     }
     function drawHero(item) {
         heroEl.innerHTML = "";
-        if (!item) return;
+        if (!item || !bannerEnabled()) return;
         var kicker = el("div", "hero__kicker", esc(kickerOf(item)));
         var title = el("div", "hero__title", esc(item.title || item.name));
         var meta = el("div", "hero__meta", item.year ? "<span>" + item.year + "</span>" : "");
@@ -139,7 +148,8 @@
         });
     }
     function rotate() {
-        clearInterval(heroTimer);
+        clearInterval(heroTimer); heroTimer = null;
+        if (!bannerEnabled() || !featured.length) return;
         heroTimer = setInterval(function () {
             if (!visible || zone !== -1 || !featured.length || TV.topNav() !== TV.shell.screen || TV.shell.focusOn() !== "view") return;
             heroIndex = (heroIndex + 1) % featured.length;
@@ -341,11 +351,15 @@
         if (!D.sources().length || !cat) { empty(); return; }
         page.innerHTML = ""; page.appendChild(heroEl); page.appendChild(rowsEl);
         var had = featured.length;
-        featured = pickFeatured();
+        featured = bannerEnabled() ? pickFeatured() : [];
         if (featured.length && !had) zone = -1;
         heroIndex = Math.min(heroIndex, Math.max(0, featured.length - 1));
         if (featured.length) { heroEl.style.display = ""; rowsEl.style.paddingTop = "0"; drawHero(featured[heroIndex]); }
-        else { heroEl.style.display = "none"; rowsEl.style.paddingTop = "170px"; heroNav = null; }
+        else {
+            heroEl.style.display = "none"; heroEl.innerHTML = "";
+            rowsEl.style.paddingTop = "170px"; heroNav = null;
+            if (had) clearFeaturedBackground();
+        }
         buildRows();
         zone = featured.length ? Math.min(zone, strips.length - 1) : Math.max(0, Math.min(zone, strips.length - 1));
         rotate();
@@ -387,12 +401,16 @@
             if (!root) build();
             visible = true;
             if (dirty || !strips.length) render(); else { strips.forEach(function (s) { s.cards.forEach(function (c) { if (c._update) c._update(); }); }); paint(); }
-            TV.bg("");
-            if (featured[heroIndex]) heroBg(featured[heroIndex], backdrops(featured[heroIndex], TV.meta.known && TV.meta.known(featured[heroIndex])));
+            if (!bannerEnabled()) clearFeaturedBackground();
+            else {
+                TV.bg("");
+                if (featured[heroIndex]) heroBg(featured[heroIndex], backdrops(featured[heroIndex], TV.meta.known && TV.meta.known(featured[heroIndex])));
+            }
+            if (heroTimer === null) rotate();
             // what you watched on your Jellyfin or Emby server from another device: the rows are drawn again when it comes
             if (TV.media && TV.media.fresh) TV.media.fresh();
         },
-        hide: function () { visible = false; heroBgRequest++; clearInterval(heroTimer); TV.meta.clearQueue(); document.body.classList.remove("in-rows"); },
+        hide: function () { visible = false; heroBgRequest++; clearInterval(heroTimer); heroTimer = null; TV.meta.clearQueue(); document.body.classList.remove("in-rows"); },
         enter: function () { paint(true); },
         blur: function () { if (featured.length) zone = -1; paint(false); },
         key: function (code) {
