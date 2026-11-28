@@ -5,8 +5,9 @@ const path = require("node:path");
 const vm = require("node:vm");
 const source = name => fs.readFileSync(path.join(__dirname,"../app/js",name+".js"),"utf8");
 function node(tag,cls,html) {
+    const classes=new Set();
     return {className:cls||"",text:html||"",children:[],style:{},parentNode:null,offsetTop:0,
-        classList:{toggle(){},remove(){},add(){}},
+        classList:{toggle(){},remove(c){classes.delete(c);},add(c){classes.add(c);},contains(c){return classes.has(c);}},
         appendChild(n){this.insertBefore(n,null);},
         insertBefore(n,other){if(n.parentNode)n.parentNode.removeChild(n);const i=other?this.children.indexOf(other):this.children.length;this.children.splice(i,0,n);n.parentNode=this;},
         removeChild(n){this.children.splice(this.children.indexOf(n),1);n.parentNode=null;},
@@ -29,7 +30,7 @@ function setup(saved={},small=false){
     const TV={data:D,SMALL:small,t:s=>s,esc:s=>s,el:node,debounce:f=>f,pref:k=>prefs[k],setPref:(k,v)=>{prefs[k]=JSON.parse(JSON.stringify(v));},
         meta:{genres:()=>new Promise(()=>{})},epg:{onUpdate:noop},card:{},views:{},sound:{tick:noop,edge:noop},shell:{focusOn:()=>"tabs"},
         Strip:function(o){this.root=node("div","row",o.title);this.items=o.items;this.current=()=>this.items[0];this.setActive=noop;this.cards=[];},
-        menu:(title,items)=>{menus=items;},alert:o=>{alert=o;},toast:noop,
+        alert:o=>{alert=o;},toast:noop,
         live:{pickCategory:(cur,cb,top,kind)=>{pickedKind=kind;cb(data[kind].cats[0]);}}};
     const context=vm.createContext({window:{TV},TV,document:{body:node("body")},setTimeout:f=>{const id=++seq;timers.set(id,f);return id;},clearTimeout:id=>timers.delete(id),setInterval:noop,clearInterval:noop});
     const home=source("home").replace(/\}\)\(window\);\s*$/, `
@@ -40,10 +41,27 @@ function setup(saved={},small=false){
     const settings=source("settings"), page=settings.slice(settings.indexOf("    function homeRowsPage()"),settings.indexOf("    function themesPage()"));
     vm.runInContext("var T=TV.t; function redraw(i){ TV.recordRedraw(i); }\n"+page,context);
     TV.recordRedraw=i=>redrawIndex=i;
+    // Use the real shared popup and navigation methods, not a mock that calls row actions directly.
+    const menuRoot=node("div"), panel=node("div"), stack=[];
+    menuRoot.firstChild=panel;menuRoot.appendChild(panel);
+    TV.$=id=>{assert.equal(id,"menu");return menuRoot;};
+    TV.lift=noop;
+    TV.pushNav=n=>stack.push(n);
+    TV.popNav=n=>{assert.equal(stack.pop(),n);};
+    const navSource=source("nav"), navEnd="    TV.Nav = Nav;";
+    vm.runInContext(navSource.slice(navSource.indexOf("    function Nav(opts)"),navSource.indexOf(navEnd)+navEnd.length),context);
+    const uiSource=source("ui"), menuStart=uiSource.indexOf("    TV.menu = function");
+    vm.runInContext("var el=TV.el, esc=TV.esc;\n"+uiSource.slice(menuStart,uiSource.indexOf("    /* ---------- alert",menuStart)),context);
+    const realMenu=TV.menu;
+    TV.menu=(title,items,o)=>{menus=items;return realMenu(title,items,o);};
+    const menuNav=()=>stack.at(-1);
+    function select(label){const i=menus.findIndex(r=>r.label===label);assert(i>=0,label);menuNav().focus(i);menuNav().ok();}
+
     function drain(){let n=0;while(timers.size){if(++n>1000)throw Error("timer loop");const [id,fn]=timers.entries().next().value;timers.delete(id);fn();}}
     return {TV,D,data,requests,ready,root:rowRoots,model:TV.homeRows,fixture:TV.homeFixture,
         render(){TV.homeFixture.build(rowRoots);drain();return Array.from(TV.homeFixture.ids());},drain,
-        prefs:()=>prefs,page:()=>vm.runInContext("homeRowsPage()",context),menu:()=>menus,pickedKind:()=>pickedKind,redraw:()=>redrawIndex,alert:()=>alert};
+        prefs:()=>prefs,page:()=>vm.runInContext("homeRowsPage()",context),menu:()=>menus,menuNav,select,ok:()=>menuNav().ok(),back:()=>menuNav().onBack(),menuOpen:()=>menuRoot.classList.contains("is-open"),
+        pickedKind:()=>pickedKind,redraw:()=>redrawIndex,alert:()=>alert};
 }
 const ids=f=>Array.from(f.model.list(),r=>r.id);
 let passed=0;function test(name,fn){fn();passed++;console.log("ok - "+name);}
@@ -107,11 +125,33 @@ test("All rows can be hidden safely, with an empty-state message",()=>{
     assert.deepEqual(f.render(),[]);assert.equal(f.root.children[0].text,"No Home rows to show.");
 });
 test("Actual Home settings row actions add, hide, move, remove and reset",()=>{
-    const f=setup();const page=f.page();page.rows[0].run();f.menu().find(r=>r.label==="Series").run();assert.equal(f.pickedKind(),"series");
+    const f=setup();const page=f.page();page.rows[0].run();f.select("Series");assert.equal(f.pickedKind(),"series");assert(!f.menuOpen());
     const key="cat:series:provider:1",i=ids(f).indexOf(key);assert(i>=0);assert.equal(f.redraw(),i+1);
-    f.page().rows[i+1].run();f.menu().find(r=>r.label==="Hide").run();assert(f.model.list().find(r=>r.id===key).hidden);
-    f.page().rows[i+1].run();f.menu().find(r=>r.label==="Move to Top").run();assert.equal(ids(f)[0],key);
-    f.page().rows[1].run();f.menu().find(r=>r.label==="Remove").run();assert(!ids(f).includes(key));
+    f.page().rows[i+1].run();f.select("Hide");assert(f.model.list().find(r=>r.id===key).hidden);assert(!f.menuOpen());
+    f.page().rows[i+1].run();f.select("Move to Top");assert.equal(ids(f)[0],key);assert(f.menuOpen());
+    f.select("Remove");assert(!ids(f).includes(key));assert.equal(f.redraw(),1);assert(!f.menuOpen());
     f.page().rows.at(-1).run();f.alert().buttons[1].run();assert.equal(f.prefs().homeRows,null);
+});
+test("Repeated Move Up and Move Down keep the same popup, focused button and row",()=>{
+    const f=setup(), key="new-movies", start=ids(f).indexOf(key);
+    f.page().rows[start+1].run();const nav=f.menuNav();
+    f.select("Move Up");const up=nav.current();
+    assert(f.menuOpen());assert.equal(f.menuNav(),nav);assert.equal(ids(f).indexOf(key),start-1);
+    f.ok();f.ok();assert.equal(nav.current(),up);assert(up.classList.contains("is-focused"));
+    assert.equal(ids(f).indexOf(key),start-3);assert.equal(f.redraw(),start-2);
+    f.select("Move Down");const down=nav.current();f.ok();
+    assert.equal(nav.current(),down);assert.equal(ids(f).indexOf(key),start-1);assert.equal(f.redraw(),start);
+    f.back();assert(!f.menuOpen());assert.equal(f.menuNav(),undefined);assert.equal(f.redraw(),start);
+});
+test("Move to Top and Bottom remain available and safe at both boundaries",()=>{
+    const f=setup(), key="new-series", start=ids(f).indexOf(key);
+    f.page().rows[start+1].run();const nav=f.menuNav();
+    f.select("Move to Top");const top=nav.current();f.ok();assert.equal(ids(f)[0],key);assert.equal(nav.current(),top);
+    f.select("Move Up");const up=nav.current();f.ok();assert.equal(ids(f)[0],key);assert.equal(nav.current(),up);
+    f.select("Move to Bottom");const bottom=nav.current();f.ok();assert.equal(ids(f).at(-1),key);assert.equal(nav.current(),bottom);
+    f.select("Move Down");const down=nav.current();f.ok();assert.equal(ids(f).at(-1),key);assert.equal(nav.current(),down);
+    assert(f.menuOpen());assert.equal(f.menuNav(),nav);assert.equal(f.redraw(),ids(f).length);
+    f.select("Move Up");assert.equal(ids(f).indexOf(key),ids(f).length-2);
+    f.select("Hide");assert(!f.menuOpen());assert(f.model.list().find(r=>r.id===key).hidden);assert.equal(f.redraw(),ids(f).length-1);
 });
 console.log(passed+"/"+passed+" Home row customization regressions passed");

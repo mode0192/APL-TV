@@ -638,7 +638,7 @@
         }
         var nav = new TV.Nav({
             onFocus: function (i, t) { inView(t); },
-            onSelect: function (i) { close(); if (items[i].run) items[i].run(); },
+            onSelect: function (i) { if (!items[i].keepOpen) close(); if (items[i].run) items[i].run(); },
             onBack: function () { close(); if (o && o.onCancel) o.onCancel(); }
         });
         function close() { root.classList.remove("is-open"); TV.popNav(nav); }

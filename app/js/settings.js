@@ -265,10 +265,22 @@
                 desc: T("OK: move this row, hide or show it, or remove an added category."),
                 run: function () {
                     var choices = [{ label: r.hidden ? T("Show") : T("Hide"), run: function () { model.toggle(r.id); redraw(i + 1); } }];
-                    if (i > 0) choices.push({ label: T("Move Up"), run: function () { redraw(model.move(r.id, -1) + 1); } });
-                    if (i < list.length - 1) choices.push({ label: T("Move Down"), run: function () { redraw(model.move(r.id, 1) + 1); } });
-                    if (i > 1) choices.push({ label: T("Move to Top"), run: function () { redraw(model.move(r.id, -i) + 1); } });
-                    if (i < list.length - 2) choices.push({ label: T("Move to Bottom"), run: function () { redraw(model.move(r.id, list.length - 1 - i) + 1); } });
+                    // Keep the same four actions and focus as the row moves. Read its current position,
+                    // not the index from when the popup opened.
+                    function moveRow(delta) {
+                        var current = model.list();
+                        i = current.map(function (row) { return row.id; }).indexOf(r.id);
+                        if (i < 0) return;
+                        var target = delta === "top" ? 0 : delta === "bottom" ? current.length - 1 :
+                            Math.max(0, Math.min(current.length - 1, i + delta));
+                        if (target === i) return;
+                        i = model.move(r.id, target - i);
+                        if (i >= 0) redraw(i + 1);
+                    }
+                    choices.push({ label: T("Move Up"), keepOpen: true, run: function () { moveRow(-1); } });
+                    choices.push({ label: T("Move Down"), keepOpen: true, run: function () { moveRow(1); } });
+                    choices.push({ label: T("Move to Top"), keepOpen: true, run: function () { moveRow("top"); } });
+                    choices.push({ label: T("Move to Bottom"), keepOpen: true, run: function () { moveRow("bottom"); } });
                     if (r.category) choices.push({ label: T("Remove"), danger: true, run: function () { model.remove(r.id); redraw(i + 1); } });
                     TV.menu(title, choices);
                 } });
