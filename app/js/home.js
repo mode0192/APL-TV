@@ -100,7 +100,9 @@
         if (why[item.id] === "trend") return s ? T("Trending Show") : T("Trending Movie");
         return s ? T("New Series") : T("New Movie");
     }
+    var titleLogo = {};
     function drawHero(item) {
+        TV.cancelTitleLogo(titleLogo);
         heroEl.innerHTML = "";
         if (!item) return;
         var kicker = el("div", "hero__kicker", esc(kickerOf(item)));
@@ -122,7 +124,7 @@
         heroBg(item, backdrops(item, TV.meta.known && TV.meta.known(item)));
         TV.meta.lookup(item).then(function (m) {
             if (!m || featured[heroIndex] !== item) return;
-            if (m.logo) { var im = el("img", "hero__logo"); im.src = m.logo; im.onload = function () { if (title.parentNode) title.parentNode.replaceChild(im, title); }; }
+            if (title.parentNode === heroEl && visible) TV.titleLogo(titleLogo, title, m.logo, "hero__logo");
             var bits = [];
             if (m.imdb) bits.push(TV.meta.imdbBadge(m.imdb));
             if (m.year || item.year) bits.push("<span>" + (m.year || item.year) + "</span>");

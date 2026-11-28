@@ -18,7 +18,7 @@
         ["bgImgA", "bgImgB"].forEach(function (id) {
             var img = TV.$(id);
             img.classList.remove("is-on");
-            img.style.backgroundImage = "";
+            img.innerHTML = "";
         });
     }
     // Live TV and Guide use the plain backdrop until their video starts.
@@ -46,6 +46,7 @@
         TV.uncalm(bgTimer);
         if (bgCancel) bgCancel();
         bgCancel = null;
+        if (!urls.length) { clearBgImages(); return; }
         bgTimer = TV.calm(function () {
             bgTimer = null;
             if (!current()) return;
@@ -53,14 +54,16 @@
             bgCancel = TV.loadImage(urls, {
                 size: "w1280", minAspect: 1.2, current: current,
                 onload: function (im, url) {
-                    bgTimer = TV.calm(function () {
+                    // Focus settling is already handled before the request.
+                    // Reuse the loaded image on the next frame, not another idle wait.
+                    requestAnimationFrame(function () {
                         if (!current()) return;
                         var a = TV.$(bgFlip ? "bgImgA" : "bgImgB"), o = TV.$(bgFlip ? "bgImgB" : "bgImgA");
                         if (TV.mark) TV.mark("bg");
-                        a.style.backgroundImage = TV.cssUrl(url);
+                        a.innerHTML = ""; im.className = "artwork-backdrop-img"; a.appendChild(im);
                         a.classList.add("is-on"); o.classList.remove("is-on");
                         bgFlip = !bgFlip;
-                    }, 380);
+                    });
                 },
                 onerror: function () {
                     if (!current()) return;
@@ -605,7 +608,8 @@
                 c._dispose();
                 // The provider's cover first; metadata for a missing/failed cover
                 // is more urgent than a rating for an already usable cover.
-                var cycle = ++artCycle, found = TV.meta.known && TV.meta.known(item), failed = !TV.imageUrl(item.poster), swapped = false, promoted = false;
+                var covers = TV.imageUrls([item.poster, item._ref && item._ref.poster]);
+                var cycle = ++artCycle, found = TV.meta.known && TV.meta.known(item), failed = !covers.length, swapped = false, promoted = false;
                 function fromTmdb() {
                     if (cycle === artCycle && failed && found && !swapped) {
                         swapped = true;
@@ -626,7 +630,7 @@
                         });
                     }, undefined, urgent);
                 }
-                if (!failed) artLoader(art, item.poster, null, function () {
+                if (!failed) artLoader(art, covers, null, function () {
                     failed = true; fromTmdb();
                     if (!swapped && !promoted) metadata(true);
                 })();
@@ -716,6 +720,32 @@
             return c;
         }
     };
+    // Reuse a loaded title logo on a metadata-only redraw. Keep the text title
+    // until a usable logo has actually loaded, and reject old-page callbacks.
+    TV.titleLogo = function (state, title, values, cls) {
+        var key = TV.imageUrls(values).join("\n");
+        state.title = title;
+        function show(im) {
+            var target = state.title;
+            if (target && target.parentNode) target.parentNode.replaceChild(im, target);
+        }
+        if (key === state.key && state.image) { show(state.image); return; }
+        if (key === state.key && state.cancel) return;
+        if (state.cancel) state.cancel();
+        state.key = key; state.image = null; state.cancel = null;
+        var request = state.request = (state.request || 0) + 1;
+        if (!key) return;
+        state.cancel = TV.loadImage(values, {
+            minWidth: 2, minHeight: 2, decode: false, current: function () { return request === state.request; },
+            onload: function (im) { im.className = cls; state.image = im; state.cancel = null; show(im); }
+        });
+    };
+    TV.cancelTitleLogo = function (state) {
+        state.request = (state.request || 0) + 1;
+        if (state.cancel) state.cancel();
+        state.key = ""; state.cancel = null; state.image = null; state.title = null;
+    };
+
     // Person/cast photos keep the current usable image until an upgrade is ready.
     TV.photoBox = function (node, values, name, size) {
         var key = JSON.stringify([TV.imageUrls(values), size]), old = node._photoState;
@@ -747,7 +777,6 @@
         }
         TV.cancelLogo(node);
         var state = node._logoState = { key: key, status: "loading", callback: onLogo, cancel: null, at: 0 };
-        node.textContent = onLogo ? "" : ch.name;
         node.innerHTML = onLogo ? "" : esc(ch.name);
         function current() { return node._logoState === state; }
         function missing() {

@@ -33,7 +33,7 @@
         return tmdb("/search/multi", "language=" + TV.locale + "&include_adult=false&query=" + encodeURIComponent(q)).then(function (j) {
             return ((j && j.results) || []).filter(function (r) { return r.media_type === "movie" || r.media_type === "tv"; }).slice(0, 30).map(function (r) {
                 return { id: r.id, t: r.title || r.name || "", o: r.original_title || r.original_name || "", y: parseInt(String(r.release_date || r.first_air_date || "").slice(0, 4), 10) || 0,
-                         kind: r.media_type === "tv" ? "series" : "movies" };
+                         kind: r.media_type === "tv" ? "series" : "movies", poster: img(r.poster_path, "w342"), backdrop: img(r.backdrop_path, "w1280") };
             });
         }, function () { return []; });
     }

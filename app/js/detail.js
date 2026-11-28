@@ -34,9 +34,7 @@
     }
     function resetBg() {
         bgKind = "";
-        bgEl.style.backgroundImage = "";
-        bgEl.style.backgroundSize = "";
-        bgEl.style.backgroundPosition = "";
+        bgEl.innerHTML = "";
         bgEl.style.webkitMaskImage = "";
         bgEl.style.maskImage = "";
     }
@@ -72,16 +70,14 @@
         var request = bgRequest;
         function current() { return isOpen && my === token && request === bgRequest && item === it; }
         function show(im, url, kind) {
-            TV.later(function () {
-                if (!current() || (kind === "poster" && bgKind === "landscape")) return;
-                bgKind = kind;
-                bgEl.style.backgroundSize = kind === "poster" ? "contain" : "cover";
-                bgEl.style.backgroundPosition = kind === "poster" ? "right center" : "center";
-                var mask = kind === "poster" ? posterMask(im) : "";
-                bgEl.style.webkitMaskImage = mask;
-                bgEl.style.maskImage = mask;
-                bgEl.style.backgroundImage = TV.cssUrl(url);
-            });
+            if (!current() || (kind === "poster" && bgKind === "landscape")) return;
+            bgKind = kind;
+            im.className = "artwork-backdrop-img";
+            im.style.objectFit = kind === "poster" ? "contain" : "cover";
+            im.style.objectPosition = kind === "poster" ? "right center" : "center";
+            var mask = kind === "poster" ? posterMask(im) : "";
+            bgEl.style.webkitMaskImage = mask; bgEl.style.maskImage = mask;
+            bgEl.innerHTML = ""; bgEl.appendChild(im);
         }
         function posterFallback() {
             if (!current() || bgKind === "landscape") return;
@@ -111,7 +107,9 @@
         }));
     }
 
+    var titleLogo = {};
     function releaseRows() {
+        TV.cancelTitleLogo(titleLogo);
         if (epStrip) epStrip.dispose();
         if (castStrip) castStrip.dispose();
         extras.forEach(function (x) { x.strip.dispose(); });
@@ -289,7 +287,7 @@
         mainEl = el("div", "detail__main" + (it.kind === "movie" ? " detail__main--movie" : ""));
         var title = el("div", "detail__title", esc(m.title || it.title || it.name));
         mainEl.appendChild(title);
-        if (m.logo) { var im = el("img", "detail__logo"); im.onload = function () { if (title.parentNode) title.parentNode.replaceChild(im, title); }; im.src = m.logo; }
+        TV.titleLogo(titleLogo, title, m.logo, "detail__logo");
         var bits = [];
         var age = TV.meta.certBadge(certInfo);
         if (age) bits.push(age);

@@ -961,7 +961,7 @@
        out less than 1.8 times from the near-black background (navy, black, dark brown); a red or a green stands out */
     function darkness(src, cb) {
         var im = new global.Image(), fin = false, t = setTimeout(function () { end(null); }, 8000);
-        function end(v, tint) { if (fin) return; fin = true; clearTimeout(t); cb(v, tint || null); }
+        function end(v, tint) { if (fin) return; fin = true; clearTimeout(t); im.onload = im.onerror = null; try { im.src = ""; } catch (e) {} cb(v, tint || null); }
         im.crossOrigin = "anonymous";
         im.onload = function () {
             try {
@@ -1131,9 +1131,8 @@
     // { u, by } now, null: none, undefined: not known yet
     // a picture's arrival (already decoded when the browser has it): how long it took
     function seen(u, cb) {
-        var im = new global.Image(), t = Date.now(), done = function () { cb(Date.now() - t); };
-        im.src = u;
-        if (im.decode) im.decode().then(done, done); else { im.onload = done; im.onerror = done; }
+        var t = Date.now();
+        TV.loadImage(u, { timeout: 8000, onload: function () { cb(Date.now() - t); }, onerror: function () { cb(Date.now() - t); } });
     }
     function photoNow(m) {
         var d = details[m.id] && details[m.id].d, v = venueKey(m), c = v && venuePics[v];
