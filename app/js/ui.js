@@ -183,7 +183,7 @@
             var c = this.render(this.items[j], j);
             c.style.left = (j * this.step) + "px";
             this.cards[j] = c; this.inner.appendChild(c);
-            if (j === this.index && this.active) { c.classList.add("is-focused"); this.marked = j; }
+            // mark() owns focus; creating a card must not replace the previous marked index.
         }
     };
     HList.prototype.mark = function () {
