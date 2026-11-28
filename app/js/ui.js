@@ -277,6 +277,7 @@
         this.clipEl.appendChild(this.strip);
         this.root.appendChild(this.clipEl);
         this.cards = [];
+        this.artVisible = !opts.deferArt;
         this.build();
     }
     Strip.prototype.build = function () {
@@ -289,6 +290,7 @@
     Strip.prototype.grow = function (upTo) {
         for (var i = this.cards.length; i < Math.min(this.items.length, upTo); i++) {
             var c = this.make(this.items[i], i);
+            c._stripItem = this.items[i];
             this.cards.push(c); this.strip.appendChild(c);
         }
     };
@@ -300,8 +302,10 @@
         if (!this._step && this.cards.length > 1 && this.cards[1].offsetLeft > this.cards[0].offsetLeft) this._step = this.cards[1].offsetLeft - this.cards[0].offsetLeft;
         return this._step || (this.cardW() + this.gap);
     };
+    Strip.prototype.setArtVisible = function (on) { this.artVisible = on; if (on) this.lazy(); };
     Strip.prototype.lazy = function () {
-        var w = this.cardW() + this.gap, first = Math.floor(this.scroll / w) - 1, last = first + Math.ceil(this.width / w) + 3;
+        if (!this.artVisible) return;
+        var w = this.step(), first = Math.floor(this.scroll / w) - 1, last = first + Math.ceil(this.width / w) + 3;
         for (var i = Math.max(0, first); i < Math.min(this.cards.length, last); i++) {
             var c = this.cards[i];
             if (c._art && !c._loaded) { c._loaded = true; c._art(); }
@@ -338,22 +342,32 @@
         this.focus(i); TV.sound.tick();
         return true;
     };
-    // Search result updates retain loaded cards for titles still present.
-    // Build only the new first screen and release cards no longer in the result.
-    Strip.prototype.replaceSearchItems = function (items) {
-        var old = this.cards, next = [], used = [], n = Math.min(items.length, 9);
-        this.items = items.slice(); this.index = 0; this.scroll = 0;
+    // Reconcile a row rather than recreating its artwork. Search resets to the
+    // first result; detail-page refreshes keep the current item and position.
+    Strip.prototype.replaceSearchItems = function (items, keep) {
+        var old = this.cards, next = [], used = [], selected = keep && this.current(), oldIndex = this.index;
+        var same = items.length === this.items.length && items.every(function (it, i) { return it === this.items[i]; }, this);
+        if (keep && same) {
+            old.forEach(function (c) { if (c._refresh) c._refresh(); });
+            this.lazy(); return;
+        }
+        var n = Math.min(items.length, keep ? Math.max(9, old.length) : 9);
+        this.items = items.slice();
+        this.index = keep ? TV.clamp(items.indexOf(selected) >= 0 ? items.indexOf(selected) : oldIndex, 0, Math.max(0, items.length - 1)) : 0;
+        if (!keep) this.scroll = 0;
         for (var i = 0; i < n; i++) {
             var at = -1;
-            for (var j = 0; j < old.length; j++) if (!used[j] && old[j]._item === items[i]) { at = j; break; }
+            for (var j = 0; j < old.length; j++) if (!used[j] && old[j]._stripItem === items[i]) { at = j; break; }
             var c = at < 0 ? this.make(items[i], i) : old[at];
+            c._stripItem = items[i];
             if (at >= 0) { used[at] = true; if (c._refresh) c._refresh(); }
             c.classList.remove("is-focused");
             next.push(c); this.strip.appendChild(c);
         }
         for (var k = 0; k < old.length; k++) if (!used[k]) { disposeCard(old[k]); this.strip.removeChild(old[k]); }
-        this.cards = next; this.strip.style.transform = "translateX(0px)";
-        this.lazy();
+        this.cards = next;
+        if (keep && items.length) { this.grow(this.index + 9); this.focus(this.index, true); }
+        else { this.strip.style.transform = "translateX(0px)"; this.lazy(); }
     };
     Strip.prototype.dispose = function () {
         this.cards.forEach(disposeCard);
@@ -702,6 +716,19 @@
             return c;
         }
     };
+    // Person/cast photos keep the current usable image until an upgrade is ready.
+    TV.photoBox = function (node, values, name, size) {
+        var key = JSON.stringify([TV.imageUrls(values), size]), old = node._photoState;
+        if (old && old.key === key) return;
+        if (old && old.cancel) old.cancel();
+        var state = node._photoState = { key: key, cancel: null };
+        if (!node.querySelector(".artwork-person-img")) node.textContent = String(name || "").split(/\s+/).map(function (w) { return w.charAt(0); }).join("").slice(0, 2).toUpperCase();
+        state.cancel = TV.loadImage(values, { size: size, decode: false, current: function () { return node._photoState === state; }, onload: function (im) {
+            im.className = "artwork-person-img"; node.innerHTML = ""; node.appendChild(im);
+        } });
+    };
+    TV.cancelPhoto = function (node) { var old = node && node._photoState; if (old && old.cancel) old.cancel(); if (node) node._photoState = null; };
+
     // Load the element that will actually be displayed. Do not download a throwaway
     // preflight Image and then ask CSS for the same URL, or blacklist failures forever.
     TV.cancelLogo = function (node) {

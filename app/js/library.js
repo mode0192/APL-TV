@@ -120,7 +120,7 @@
             if (!items.length) return;
             opts = opts || {};
             var s = new TV.Strip({
-                title: title, sub: opts.sub, items: items, kind: kind, height: kind === "poster" ? 440 : 300,
+                title: title, sub: opts.sub, items: items, kind: kind, deferArt: true, height: kind === "poster" ? 440 : 300,
                 make: opts.make || function (it) { return TV.card.poster(it); },
                 onFocus: function (i, it) { bgSoon(it.item || it); }
             });
@@ -132,6 +132,7 @@
             dirty = false;
             if (!page) build();
             page.innerHTML = ""; page.appendChild(heroEl); page.appendChild(rowsEl);
+            strips.forEach(function (s) { s.dispose(); });
             rowsEl.innerHTML = ""; strips = [];
             var s = src(), L = libs();
             if (!s || !L.length) {
@@ -176,7 +177,7 @@
         function paint(active) {
             if (!page) return;
             if (active === undefined) active = TV.shell.focusOn() === "view" && visible;
-            strips.forEach(function (s, i) { s.setActive(active && i === zone); });
+            strips.forEach(function (s, i) { s.setArtVisible(visible && Math.abs(i - Math.max(0, zone)) <= 1); s.setActive(active && i === zone); });
             if (heroNav) { if (active && zone === -1) heroNav.refocus(); else heroNav.blur(); }
             scrollTo();
             if (zone === -1 && featured[heroIndex] && visible) TV.bg(backdrops(featured[heroIndex], TV.meta.known && TV.meta.known(featured[heroIndex])));
