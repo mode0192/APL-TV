@@ -40,8 +40,7 @@
         root.appendChild(hint);
         emptyMessage = el("div", "empty");
         root.appendChild(emptyMessage);
-        cards = new TV.HList({ clip: cardsBox, inner: inner, step: 336, viewW: 1728, render: renderCard, onFocus: onCardFocus,
-            onWindow: function (a, b) { for (var i = a; i < b; i++) { var c = cards.items[i]; if (c) TV.prefetchLogo(c.logo); } } });
+        cards = new TV.HList({ clip: cardsBox, inner: inner, step: 336, viewW: 1728, render: renderCard, onFocus: onCardFocus });
         built = true;
     }
 
@@ -191,10 +190,10 @@
     }
 
     /* ---------- channel cards ---------- */
-    function renderCard(ch) {
+    function renderCard(ch, index, reusedLogo) {
         if (!ch) return el("div", "lcard");          // a row asked while the list was changing (a report: live.js:130)
         if (TV.mark) TV.mark("card");
-        var c = el("div", "lcard" + (playing && playing.id === ch.id ? " is-playing" : "")), art = el("div", "lcard__art"), logo = el("div", "lcard__logo");
+        var c = el("div", "lcard" + (playing && playing.id === ch.id ? " is-playing" : "")), art = el("div", "lcard__art"), logo = reusedLogo || el("div", "lcard__logo");
         TV.logoBox(logo, ch);
         art.appendChild(el("span", "lcard__num", String(ch.num)));
         if (ch.q && ch.q !== "SD") art.appendChild(el("span", "lcard__q", esc(ch.q)));
@@ -232,6 +231,7 @@
     }
 
     /* ---------- the programme, at the top left ---------- */
+    var heroLogo = null;
     function showInfo(ch) {
         if (TV.mark) TV.mark("info");
         if (!ch) { hero.innerHTML = ""; nextBox.innerHTML = ""; return; }
@@ -241,7 +241,7 @@
         // Keep the channel name beside its badges and show it only once.
         var brand = el("div", "lv__brand lv__brand--text");
         var name = el("div", "lv__title lv__channel-title", esc(ch.name));
-        var logo = el("div", "lv__logo");
+        var logo = heroLogo || (heroLogo = el("div", "lv__logo"));
         brand.appendChild(name);
         brand.appendChild(el("span", "badge badge--live", esc(T("LIVE"))));
         brand.appendChild(el("span", "badge", String(ch.num)));
@@ -518,6 +518,7 @@
         },
         hide: function () {
             visible = false;
+            cards.stopSpare(); TV.uncalm(infoTimer);
             clearTimeout(previewTimer);
             if (emptyMode) TV.$("bg").classList.remove("is-dark");
             document.body.classList.remove("in-live");

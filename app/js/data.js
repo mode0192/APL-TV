@@ -1233,8 +1233,12 @@
         if (known === null && ask) S2.wantHas(type, r.id);
         if (!known) return null;
         var id = a.id + (type === "series" ? "|st" : "|mt") + r.id;
-        if (virt[id]) return virt[id];
-        var x = { src: a.id, kind: type, name: r.t || r.o, title: r.t || r.o, year: r.y || 0, poster: "", cat: a.id + ":tmdb", rating: 0, added: 0,
+        if (virt[id]) {
+            if (!virt[id].poster) virt[id].poster = TV.imageUrl(r.poster);
+            if (!virt[id].backdrop) virt[id].backdrop = TV.imageUrl(r.backdrop);
+            return virt[id];
+        }
+        var x = { src: a.id, kind: type, name: r.t || r.o, title: r.t || r.o, year: r.y || 0, poster: TV.imageUrl(r.poster), backdrop: TV.imageUrl(r.backdrop), cat: a.id + ":tmdb", rating: 0, added: 0,
                   tmdb: String(r.id), _ref: { id: r.id, t: r.t, o: r.o, y: r.y }, virtual: true, id: id };
         if (type === "series") x.seriesId = "tmdb:" + r.id;
         else { x.sid = "tmdb:" + r.id; x.url = "stremio:" + a.id + ":movie:" + encodeURIComponent("tmdb:" + r.id); }
@@ -1246,7 +1250,7 @@
         if (!x || virtKept[id]) return;
         var k = Object.keys(virtKept);
         if (k.length > 300) delete virtKept[k[0]];
-        virtKept[id] = { src: x.src, kind: x.kind, name: x.name, title: x.title, year: x.year, tmdb: x.tmdb, seriesId: x.seriesId, sid: x.sid, url: x.url, _ref: x._ref };
+        virtKept[id] = { src: x.src, kind: x.kind, name: x.name, title: x.title, year: x.year, tmdb: x.tmdb, seriesId: x.seriesId, sid: x.sid, url: x.url, _ref: x._ref, poster: x.poster, backdrop: x.backdrop };
         TV.save("virtItems", virtKept);
     }
     function virtualById(id) {
@@ -1254,7 +1258,7 @@
         var k = virtKept[id];
         if (!k || !TV.stremio || !TV.stremio.account()) return null;
         var x = {}; Object.keys(k).forEach(function (f) { x[f] = k[f]; });
-        x.id = id; x.virtual = true; x.poster = ""; x.cat = x.src + ":tmdb"; x.rating = 0; x.added = 0;
+        x.id = id; x.virtual = true; x.poster = x.poster || ""; x.cat = x.src + ":tmdb"; x.rating = 0; x.added = 0;
         virt[id] = x;
         return x;
     }
