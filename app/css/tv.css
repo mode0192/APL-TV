@@ -124,11 +124,11 @@ body.is-preview { cursor: default; }
 /* Content filters use the same fade as the main tab, while the bar stays visible.
    A second identical animation name allows immediate, interruptible restarts. */
 .filter-in-a > .vod__grid, .filter-in-a > .lv__cards,
-.filter-in-a > .lv__hero:not(.is-out), .filter-in-a > .lv__next:not(.is-out) {
+.filter-in-a > .lv__hero, .filter-in-a > .lv__next {
     animation: viewIn 260ms var(--ease);
 }
 .filter-in-b > .vod__grid, .filter-in-b > .lv__cards,
-.filter-in-b > .lv__hero:not(.is-out), .filter-in-b > .lv__next:not(.is-out) {
+.filter-in-b > .lv__hero, .filter-in-b > .lv__next {
     animation: filterIn 260ms var(--ease);
 }
 @keyframes filterIn { from { opacity: 0; } to { opacity: 1; } }
