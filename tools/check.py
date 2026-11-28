@@ -30,13 +30,6 @@ for s in scripts:
     if r.returncode != 0:
         errors.append("syntax: %s\n%s" % (os.path.relpath(s, ROOT), r.stderr.strip()))
 
-# ---- portable backup and restore ----
-r = subprocess.run(["node", os.path.join(ROOT, "tools", "test-backup.js")], capture_output=True, text=True)
-if r.returncode != 0:
-    errors.append("backup regressions:\n" + r.stdout.strip() + "\n" + r.stderr.strip())
-else:
-    print(r.stdout.strip())
-
 # ---- translations ----
 keys = []
 for s in scripts:
