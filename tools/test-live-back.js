@@ -16,9 +16,12 @@ function node(tag,cls,html) {
 const K = {LEFT:37,UP:38,RIGHT:39,DOWN:40,RETURN:10009,ESC:27,BACKSPACE:8,CH_UP:427,CH_DOWN:428};
 const liveSource = source("live").replace(/\}\)\(window\);\s*$/, `
     TV.liveFixture = function (list, selectedZone, empty) {
-        cards = list; zone = selectedZone; emptyMode = empty; visible = true;
-        catIndex = 3; chipIndex = 0; cats = [{id:"pick"},{id:"fav"},{id:"recent"},{id:"provider"}];
-        chipStrip = TV.el("div"); chipEls = [TV.el("div"),TV.el("div"),TV.el("div")];
+        cards = list; zone = selectedZone; visible = true;
+        // The independent Return branch also runs on the original Live TV UI.
+        if (typeof emptyMode !== "undefined") emptyMode = empty;
+        catIndex = 3; if (typeof chipIndex !== "undefined") chipIndex = 0;
+        cats = [{id:"pick"},{id:"fav"},{id:"recent"},{id:"provider"}];
+        chipStrip = TV.el("div"); chipEls = cats.map(function () { return TV.el("div"); });
         cards.setActive(!empty && zone === "cards"); paintChips();
         return { category: function () { return cats[catIndex].id; },
                  zone: function () { return zone; }, chips: chipEls };
@@ -63,9 +66,14 @@ test("Back from category chips returns directly to the tab",()=>{
 test("Back from first channel or an empty Live TV page returns to the tab",()=>{
     for(const empty of [false,true]){const f=fixture(0,"cards",empty);f.back(K.RETURN);assert.equal(f.TV.shell.focusOn(),"tabs");assert.equal(f.list.moves,0);}
 });
-test("Down from the tabs still enters category chips and then the same channel",()=>{
+test("Down from the tabs preserves the installed Down-entry behavior and the same channel",()=>{
     const f=fixture(19);f.back(K.RETURN);f.TV.shell.screen.key(K.DOWN);
-    assert.equal(f.view.zone(),"chips");assert.equal(f.list.active,false);
-    f.TV.shell.screen.key(K.DOWN);assert.equal(f.view.zone(),"cards");assert.equal(f.list.active,true);assert.equal(f.list.index,19);
+    // The separate tab-down-filter-navigation feature changes Down to enter
+    // the chips. The standalone Return fix must not depend on that feature.
+    if (source("app").includes('toView("down")')) {
+        assert.equal(f.view.zone(),"chips");assert.equal(f.list.active,false);
+        f.TV.shell.screen.key(K.DOWN);
+    }
+    assert.equal(f.view.zone(),"cards");assert.equal(f.list.active,true);assert.equal(f.list.index,19);
 });
 console.log(passed+"/"+passed+" Live TV Back regressions passed");
