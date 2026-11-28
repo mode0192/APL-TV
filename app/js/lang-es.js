@@ -1235,5 +1235,21 @@ window.TV_LANG_ES = {
     "Your provider still counts the video you just left.": "Tu proveedor aún cuenta el vídeo que acabas de dejar.",
     "With an account for one screen, wait a few minutes, then try again.": "Con una cuenta para una sola pantalla, espera unos minutos y vuelve a intentarlo.",
     "Home Featured Banner": "Banner de inicio",
-    "Show the featured movie or series, its background and buttons on Home. Off: start with your Home rows.": "Mostrar la película o serie destacada, su fondo y sus botones en Inicio. Desactivado: comenzar por las filas de Inicio."
+    "Show the featured movie or series, its background and buttons on Home. Off: start with your Home rows.": "Mostrar la película o serie destacada, su fondo y sus botones en Inicio. Desactivado: comenzar por las filas de Inicio.",
+    "Backup & Restore": "Copia de seguridad y restauración",
+    "Save all your app data to a file, or restore it from a backup.": "Guarda todos los datos de la aplicación en un archivo o restáuralos desde una copia.",
+    "Export Backup": "Exportar copia de seguridad",
+    "Save playlists, login details, settings, favorites, watch history and other saved app data. Keep the backup private; it is not encrypted.": "Guarda listas, credenciales, ajustes, favoritos, historial y otros datos. Mantén la copia privada: no está cifrada.",
+    "Import Backup": "Importar copia de seguridad",
+    "Restore all saved data from an APL TV backup file. The existing app data will be replaced.": "Restaura todos los datos de una copia de APL TV. Se reemplazarán los datos actuales.",
+    "Importing a backup replaces your current playlists, settings and saved data. APL TV will restart after a successful import.": "La importación reemplaza tus listas, ajustes y datos actuales. APL TV se reiniciará tras una importación correcta.",
+    "Backup failed": "Error de copia de seguridad",
+    "Import failed": "Error de importación",
+    "The backup file could not be saved.": "No se pudo guardar el archivo de copia.",
+    "The file could not be restored. Make sure it is a complete, supported APL TV backup.": "No se pudo restaurar el archivo. Comprueba que sea una copia de APL TV completa y compatible.",
+    "Creating backup…": "Creando copia de seguridad…",
+    "Restoring backup…": "Restaurando copia de seguridad…",
+    "Backup saved": "Copia de seguridad guardada",
+    "Keep this file somewhere safe. It contains your playlist login details.": "Guarda este archivo en un lugar seguro. Contiene las credenciales de tus listas.",
+    "Install a newer APK to use backup files.": "Instala un APK más reciente para usar las copias."
 };

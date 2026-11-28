@@ -108,6 +108,13 @@ if r.returncode != 0:
 else:
     print(r.stdout.strip().splitlines()[-1])
 
+# ---- portable backup and restore ----
+r = subprocess.run(["node", os.path.join(ROOT, "tools", "test-backup.js")], capture_output=True, text=True)
+if r.returncode != 0:
+    errors.append("backup regressions:\n" + r.stdout.strip() + "\n" + r.stderr.strip())
+else:
+    print(r.stdout.strip())
+
 # ---- translations ----
 keys = []
 for s in scripts:
