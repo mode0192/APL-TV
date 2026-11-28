@@ -588,17 +588,8 @@
                 if (infoFor === cards.current()) showInfo(cards.current());
             }, 500);
         },
-        /* Back: return to the first channel, then the top navigation; keep the selected category. */
-        backHandled: function () {
-            if (emptyMode) return false;
-            if (zone === "chips") {
-                if (!cards.items.length) return false;
-                chipIndex = selectedChip(); zone = "cards"; cards.setActive(true); paintChips(); return true;
-            }
-            if (cards.items.length && cards.index > 0) { cards.focus(0); TV.sound.tick(); return true; }
-            // Let the shell return focus to the tabs without changing the category.
-            return false;
-        },
+        // Back follows the shell's normal page-to-tabs navigation. Do not move
+        // the selected channel or reset the category/scroll position.
         playChannel: function (ch) { fullScreen(ch); }
     };
 

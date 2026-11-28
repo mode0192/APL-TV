@@ -59,6 +59,13 @@ if r.returncode != 0:
 else:
     print(r.stdout.strip().splitlines()[-1])
 
+# ---- Live TV Back navigation ----
+r = subprocess.run(["node", os.path.join(ROOT, "tools", "test-live-back.js")], capture_output=True, text=True)
+if r.returncode != 0:
+    errors.append("Live TV Back regressions:\n" + r.stdout.strip() + "\n" + r.stderr.strip())
+else:
+    print(r.stdout.strip().splitlines()[-1])
+
 # ---- translations ----
 keys = []
 for s in scripts:
