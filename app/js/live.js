@@ -113,6 +113,12 @@
     }
     // Category lists can change after hiding, renaming or deleting a group.
     // Preserve both identities, not their old numeric positions.
+    // Keep the picker choice separate from Favorites/Recent and from the loaded filter.
+    function rememberedCategoryIndex() {
+        if (catIndex >= 3 && cats[catIndex]) return catIndex;
+        var index = categoryIndex(TV.pref("liveLastCategory"));
+        return index >= 3 ? index : categoryIndex("all");
+    }
     function rebuildChips() {
         var selected = cats[catIndex] && cats[catIndex].id;
         var focused = cats[chipIndex] && cats[chipIndex].id;
@@ -124,12 +130,13 @@
         buildChips(); paintChips();
         return moved;
     }
-    function chooseCategory(index) {
+    function chooseCategory(index, stayOnChips) {
         if (!cats[index] || cats[index].id === "pick") return;
         var changed = catIndex !== index;
-        catIndex = chipIndex = index;
+        catIndex = index;
+        if (!stayOnChips) chipIndex = index;
         if (changed) loadCategory();
-        zone = cards.items.length ? "cards" : "chips";
+        zone = !stayOnChips && cards.items.length ? "cards" : "chips";
         cards.setActive(zone === "cards"); paintChips();
     }
     function loadCategory(keepId) {
@@ -137,6 +144,7 @@
         if (!c || c.id === "pick") return;
         TV.uncalm(infoTimer);
         TV.setPref("liveCat", c.id);
+        if (c.id !== "fav" && c.id !== "recent" && TV.pref("liveLastCategory") !== c.id) TV.setPref("liveLastCategory", c.id);
         var items = D.channelsIn(c.id), idx = 0;
         var want = keepId || (playing && playing.id);
         if (want) for (var i = 0; i < items.length; i++) if (items[i].id === want || (items[i].variants && items[i].variants.some(function (v) { return v.id === want; }))) { idx = i; break; }
@@ -468,7 +476,8 @@
                 if (code === K.LEFT || code === K.RIGHT) {
                     var n = chipIndex + (code === K.LEFT ? -1 : 1);
                     if (n < 0 || n >= cats.length) { TV.sound.edge(); return true; }
-                    chipIndex = n; TV.sound.tick(); paintChips();
+                    chipIndex = n; TV.sound.tick();
+                    chooseCategory(n === 0 ? rememberedCategoryIndex() : n, true);
                     return true;
                 }
                 if (code === K.DOWN) { if (cards.items.length) { chipIndex = catIndex; zone = "cards"; cards.setActive(true); paintChips(); TV.sound.tick(); } else TV.sound.edge(); return true; }
@@ -486,8 +495,8 @@
         },
         ok: function () {
             if (zone === "chips" && cats[chipIndex] && cats[chipIndex].id === "pick") {
-                var cur = cats[catIndex] && cats[catIndex].id;
-                pickCategory(cur, function (c) {
+                var selected = cats[rememberedCategoryIndex()];
+                pickCategory(selected && selected.id, function (c) {
                     chooseCategory(categoryIndex(c.id));
                 }, cats.filter(function (x) { return x.id === "fav" || x.id === "recent" || x.id === "all" || x.mine; }));
                 return;
