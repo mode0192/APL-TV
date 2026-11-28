@@ -27,6 +27,7 @@
     }
 
     function empty() {
+        clearTimeout(rowTimer); rowTimer = null; rowQueue = []; emptyRows = null;
         page.innerHTML = "";
         var e = el("div", "empty");
         e.style.top = "300px";
@@ -148,7 +149,7 @@
     }
 
     /* ---------- rows ---------- */
-    var rowQueue = [], rowTimer = null;
+    var rowQueue = [], rowTimer = null, emptyRows = null;
     function addRow(title, items, kind, opts) {
         if (!items.length) return;
         if (strips.length >= 3 && !(opts && opts.now)) {             // below the fold: a moment later
@@ -167,14 +168,23 @@
     }
     function makeRow(title, items, kind, opts) {
         opts = opts || {};
+        if (emptyRows && emptyRows.parentNode) emptyRows.parentNode.removeChild(emptyRows);
+        emptyRows = null;
         var s = new TV.Strip({
             title: title, sub: opts.sub, items: items, kind: kind, height: kind === "poster" ? 440 : kind === "channel" ? 290 : 300,
             make: opts.make || function (it) { return kind === "channel" ? TV.card.channel(it) : TV.card.poster(it); },
             onFocus: function (i, it) { focusItem(it, kind); }
         });
         s.kindOf = kind; s.opts = opts;
-        strips.push(s);
-        rowsEl.appendChild(s.root);
+        // Late TMDB results enter their configured position, not the bottom.
+        var selected = strips[zone], at = strips.length;
+        while (at > 0 && strips[at - 1].opts.order > opts.order) at--;
+        rowsEl.insertBefore(s.root, strips[at] ? strips[at].root : null);
+        strips.splice(at, 0, s);
+        if (selected) {
+            var before = zone; zone = strips.indexOf(selected);
+            if (visible && zone !== before) paint();
+        }
     }
     function currentRowItem(it) {
         var selected = strips[zone] && strips[zone].current();
@@ -189,71 +199,141 @@
     }, 800);
     function focusItem(it, kind) { if (kind === "channel") return; bgSoon(it.item || it); }
 
-    function buildRows() {
-        rowsEl.innerHTML = "";
-        strips = []; rowQueue = []; clearTimeout(rowTimer); rowTimer = null;
-        var cw = D.continueWatching();
-        addRow(T("Continue Watching"), cw, "wide", {
-            make: function (x) {
-                var r = x.resume, sub = r.upNext ? T("Up Next") + " · " + (r.epLabel || "") : (r.epLabel || (r.dur ? T("{n} min left", { n: Math.max(1, Math.round((r.dur - r.pos) / 60)) }) : ""));
-                return TV.card.wide(x.item, { sub: sub, progress: r.upNext ? 0 : (r.dur ? r.pos / r.dur : 0) });
-            }
+    /* A row has a stable ID, not a translated title or an array index.
+       No layout preference means the original automatic Home. The first edit
+       saves an explicit layout, including rows which currently have no items. */
+    function categoryId(kind, id) { return "cat:" + kind + ":" + id; }
+    function categoryRows(kind) {
+        var cat = D.catalog(), part = cat && cat[kind];
+        return (part ? part.cats : []).filter(function (c) {
+            return !c.off && (TV.pref("showAdult") || !c.adult) && (kind === "live" || !D.catNameHidden || !D.catNameHidden(c.name));
         });
-        var favs = D.favChannels();
-        if (favs.length) addRow(T("Favorite Channels"), favs.slice(0, 40), "channel", { sub: T("Live now") });
-        else {
-            var rec = D.recentChannels();
-            if (rec.length) addRow(T("Recently Watched Channels"), rec.slice(0, 20), "channel");
-
-        }
-        var ml = D.itemsIn("movies", "mylist").concat(D.itemsIn("series", "mylist"));
-        addRow(T("My List"), ml, "poster");
-        addRow(T("Recently Watched"), D.recentlyWatched().slice(0, 30), "poster");
-        /* A device with little memory (core.js TV.SMALL): 2 catalogs, New Movies and New Shows, 20 covers each; no
-           trending, top rated nor genre rows (each one is TMDB's list matched against the whole catalog, and its covers) */
-        var small = TV.SMALL, N = small ? 20 : 30;
-        if (!small) addRow(T("Trending Movies"), D.itemsIn("movies", "trend").slice(0, 30), "poster", { sub: T("This week") });
-        if (!small) addRow(T("Trending Series"), D.itemsIn("series", "trend").slice(0, 30), "poster", { sub: T("This week") });
-        addRow(T("New Movies"), D.itemsIn("movies", "new").slice(0, N), "poster");
-        addRow(T("New Shows"), D.itemsIn("series", "new").slice(0, N), "poster");
-        if (!small) addRow(T("Top Rated Movies"), D.itemsIn("movies", "top").slice(0, 30), "poster", { genreKey: "topmovies" });
-        if (!small) addRow(T("Top Rated Series"), D.itemsIn("series", "top").slice(0, 30), "poster", { genreKey: "topseries" });
-        var cat2 = D.catalog();
-        if (cat2) {
-            var liveCats = cat2.live.cats.filter(function (c) { return !c.adult && !c.off && c.count >= 3; }).slice(0, small ? 1 : favs.length ? 2 : 4);
-            liveCats.forEach(function (c) { addRow(c.name, D.channelsIn(c.id).slice(0, 24), "channel", { sub: T("Live now") }); });
-            // Genre rows (TMDB genres found in your catalog): loaded once, then Home is drawn again
-            if (!small) HOME_GENRES.forEach(function (g) {
-                var items = D.itemsIn(g.kind, "g:" + g.id).slice(0, 30);
-                if (items.length && genreNames[g.kind + g.id]) addRow(genreNames[g.kind + g.id], items, "poster", { sub: g.kind === "series" ? T("Series") : "", genreKey: g.kind + g.id });
-            });
-            if (!genresAsked && !small) {
-                genresAsked = true;
-                Promise.all([TV.meta.genres("movie"), TV.meta.genres("tv")]).then(function (r) {
-                    r[0].forEach(function (g) { genreNames["movies" + g.id] = g.name; });
-                    r[1].forEach(function (g) { genreNames["series" + g.id] = g.name; });
-                    return Promise.all(HOME_GENRES.map(function (g) { return D.genreItems(g.kind, g.id, true); }));
-                }).then(function () { addGenreRows(); });
-            }
-        }
     }
-
-    function addGenreRows() {
-        if (!rowsEl || !D.catalog()) return;
-        var have = {};
-        strips.forEach(function (s) { if (s.opts && s.opts.genreKey) have[s.opts.genreKey] = 1; });
-        [["movies", T("Top Rated Movies")], ["series", T("Top Rated Series")]].forEach(function (t) {
-            if (have["top" + t[0]]) return;
-            var items = D.itemsIn(t[0], "top").slice(0, 30);
-            if (items.length) addRow(t[1], items, "poster", { genreKey: "top" + t[0] });
+    function continueCard(x) {
+        var r = x.resume, sub = r.upNext ? T("Up Next") + " · " + (r.epLabel || "") : (r.epLabel || (r.dur ? T("{n} min left", { n: Math.max(1, Math.round((r.dur - r.pos) / 60)) }) : ""));
+        return TV.card.wide(x.item, { sub: sub, progress: r.upNext ? 0 : (r.dur ? r.pos / r.dur : 0) });
+    }
+    function layout() {
+        var defs = Object.create(null), defaults = [], small = TV.SMALL, N = small ? 20 : 30, favs = D.favChannels();
+        function define(id, title, kind, items, opts) {
+            opts = opts || {};
+            var d = { id: id, title: title, kind: kind, items: items, opts: opts, available: !opts.heavy || !small, category: opts.category || "", late: !!opts.late };
+            defs[id] = d;
+            if (!opts.custom) defaults.push({ id: id, hidden: !!opts.hidden });
+            return d;
+        }
+        function vod(id, title, kind, key, opts) {
+            define(id, title, "poster", function () { return D.itemsIn(kind, key).slice(0, opts && opts.heavy ? 30 : N); }, opts);
+        }
+        define("continue", T("Continue Watching"), "wide", function () { return D.continueWatching(); }, { make: continueCard });
+        define("favorites", T("Favorite Channels"), "channel", function () { return favs.slice(0, 40); }, { sub: T("Live now") });
+        define("recent-channels", T("Recently Watched Channels"), "channel", function () { return D.recentChannels().slice(0, 20); }, { hidden: favs.length > 0 });
+        define("my-list", T("My List"), "poster", function () { return D.itemsIn("movies", "mylist").concat(D.itemsIn("series", "mylist")); });
+        define("recent-watched", T("Recently Watched"), "poster", function () { return D.recentlyWatched().slice(0, 30); });
+        vod("trending-movies", T("Trending Movies"), "movies", "trend", { heavy: true, sub: T("This week") });
+        vod("trending-series", T("Trending Series"), "series", "trend", { heavy: true, sub: T("This week") });
+        vod("new-movies", T("New Movies"), "movies", "new");
+        vod("new-series", T("New Shows"), "series", "new");
+        vod("top-movies", T("Top Rated Movies"), "movies", "top", { heavy: true, late: true });
+        vod("top-series", T("Top Rated Series"), "series", "top", { heavy: true, late: true });
+        var saved = TV.pref("homeRows"), auto = categoryRows("live").filter(function (c) { return !c.adult && c.count >= 3; }).slice(0, small ? 1 : favs.length ? 2 : 4);
+        auto.forEach(function (c) { defaults.push({ id: categoryId("live", c.id), hidden: false }); });
+        var selected = Object.create(null);
+        (Array.isArray(saved) ? saved : defaults).forEach(function (e) { if (e && typeof e.id === "string") selected[e.id] = true; });
+        // Provider categories are resolved only from the currently allowed catalog.
+        // IDs are scoped by media type as some servers reuse category IDs.
+        ["live", "movies", "series"].forEach(function (kind) {
+            categoryRows(kind).forEach(function (c) {
+                if (!selected[categoryId(kind, c.id)]) return;
+                var live = kind === "live";
+                define(categoryId(kind, c.id), c.name, live ? "channel" : "poster", function () {
+                    return live ? D.channelsIn(c.id).slice(0, 24) : D.itemsIn(kind, c.id).slice(0, N);
+                }, { custom: true, category: kind, sub: live ? T("Live now") : kind === "series" ? T("Series") : "" });
+            });
         });
+        var names = { 28: T("Action"), 35: T("Comedy"), 18: T("Drama"), 53: T("Thriller"), 878: T("Science Fiction"), 16: T("Animation"), 27: T("Horror"),
+            "x:anime": T("Anime"), "x:kdrama": T("K-drama"), "x:netflix": "Netflix", "x:classic": T("Classic Movies") };
         HOME_GENRES.forEach(function (g) {
             var k = g.kind + g.id;
-            if (have[k] || !genreNames[k]) return;
-            var items = D.itemsIn(g.kind, "g:" + g.id).slice(0, 30);
-            if (items.length) addRow(genreNames[k], items, "poster", { sub: g.kind === "series" ? T("Series") : "", genreKey: k });
+            define("genre:" + g.kind + ":" + g.id, genreNames[k] || names[g.id], "poster", function () {
+                return genreNames[k] ? D.itemsIn(g.kind, "g:" + g.id).slice(0, 30) : [];
+            }, { heavy: true, late: true, genre: true, category: "", media: g.kind, sub: g.kind === "series" ? T("Series") : "" });
         });
-        if (visible) paint();
+        var entries = Array.isArray(saved) ? saved : defaults, seen = Object.create(null);
+        return entries.filter(function (e) {
+            if (!e || typeof e.id !== "string" || seen[e.id]) return false;
+            seen[e.id] = true; return true;
+        }).map(function (e) {
+            var d = defs[e.id], category = /^cat:(live|movies|series):/.exec(e.id);
+            if (!d) return { id: e.id, title: e.title || e.id, hidden: !!e.hidden, available: false, category: category ? category[1] : "" };
+            return { id: d.id, title: d.title, kind: d.kind, items: d.items, opts: d.opts, available: d.available,
+                hidden: !!e.hidden, category: d.category, media: d.opts.media, late: d.late };
+        });
+    }
+    function saveRows(rows) {
+        TV.setPref("homeRows", rows === null ? null : rows.map(function (r) { return { id: r.id, title: r.title, hidden: !!r.hidden }; }));
+        view.invalidate();
+    }
+    TV.homeRows = {
+        list: layout,
+        categories: categoryRows,
+        toggle: function (id) {
+            var rows = layout(), r = rows.filter(function (x) { return x.id === id; })[0];
+            if (r) { r.hidden = !r.hidden; saveRows(rows); }
+        },
+        move: function (id, delta) {
+            var rows = layout(), i = rows.map(function (r) { return r.id; }).indexOf(id), j = i + delta;
+            if (i < 0 || j < 0 || j >= rows.length) return i;
+            var r = rows.splice(i, 1)[0]; rows.splice(j, 0, r); saveRows(rows); return j;
+        },
+        add: function (kind, id) {
+            if (["live", "movies", "series"].indexOf(kind) < 0) return -1;
+            var c = categoryRows(kind).filter(function (x) { return x.id === id; })[0];
+            if (!c) return -1;
+            var rows = layout(), key = categoryId(kind, c.id), i = rows.map(function (r) { return r.id; }).indexOf(key);
+            if (i < 0) { i = rows.length; rows.push({ id: key, title: c.name, hidden: false }); }
+            else rows[i].hidden = false;
+            saveRows(rows); return i;
+        },
+        remove: function (id) {
+            if (!/^cat:(live|movies|series):/.test(id)) return;
+            saveRows(layout().filter(function (r) { return r.id !== id; }));
+        },
+        reset: function () { saveRows(null); }
+    };
+
+    function appendRows(lateOnly) {
+        var have = Object.create(null);
+        strips.forEach(function (s) { have[s.opts.rowId] = true; });
+        rowQueue.forEach(function (r) { have[r[3].rowId] = true; });
+        var rows = layout();
+        rows.forEach(function (r, i) {
+            if (r.hidden || !r.available || have[r.id] || (lateOnly && !r.late)) return;
+            var opts = { rowId: r.id, order: i, sub: r.opts.sub, make: r.opts.make };
+            addRow(r.title, r.items(), r.kind, opts);
+        });
+        if (!genresAsked && rows.some(function (r) { return r.available && !r.hidden && r.opts && r.opts.genre; })) {
+            genresAsked = true;
+            Promise.all([TV.meta.genres("movie"), TV.meta.genres("tv")]).then(function (r) {
+                r[0].forEach(function (g) { genreNames["movies" + g.id] = g.name; });
+                r[1].forEach(function (g) { genreNames["series" + g.id] = g.name; });
+                if (visible) addGenreRows(); else dirty = true;
+            });
+        }
+    }
+    function buildRows() {
+        rowsEl.innerHTML = ""; emptyRows = null;
+        strips = []; rowQueue = []; clearTimeout(rowTimer); rowTimer = null;
+        appendRows(false);
+        if (!strips.length && !rowQueue.length) {
+            emptyRows = el("div", "row__title", esc(T("No Home rows to show.")));
+            rowsEl.appendChild(emptyRows);
+        }
+    }
+    function addGenreRows() {
+        if (!visible || !rowsEl || !D.catalog()) { dirty = true; return; }
+        appendRows(true);
+        paint();
     }
     function render() {
         dirty = false;
@@ -267,7 +347,7 @@
         if (featured.length) { heroEl.style.display = ""; rowsEl.style.paddingTop = "0"; drawHero(featured[heroIndex]); }
         else { heroEl.style.display = "none"; rowsEl.style.paddingTop = "170px"; heroNav = null; }
         buildRows();
-        if (!featured.length && zone === -1) zone = 0;
+        zone = featured.length ? Math.min(zone, strips.length - 1) : Math.max(0, Math.min(zone, strips.length - 1));
         rotate();
         paint();
     }
@@ -328,8 +408,8 @@
             }
             if (code === K.LEFT || code === K.RIGHT) {
                 var d = code === K.LEFT ? -1 : 1;
-                if (zone === -1) { heroNav.move(d < 0 ? "left" : "right"); return true; }
-                if (!strips[zone].move(d)) TV.sound.edge();
+                if (zone === -1 && heroNav) { heroNav.move(d < 0 ? "left" : "right"); return true; }
+                if (!strips[zone] || !strips[zone].move(d)) TV.sound.edge();
                 return true;
             }
             return false;
@@ -338,7 +418,7 @@
             if (!D.sources().length || !D.catalog()) { if (heroNav) heroNav.ok(); return; }
             if (zone === -1) { if (heroNav) heroNav.ok(); return; }
             var s = strips[zone];
-            activate(s.current(), s.kindOf);
+            if (s) activate(s.current(), s.kindOf);
         },
         canHold: function () { return zone >= 0 && strips[zone] && (strips[zone].kindOf === "channel" || strips[zone].kindOf === "poster" || strips[zone].kindOf === "wide"); },
         longOk: function () {
@@ -358,7 +438,7 @@
         invalidate: function () {
             dirty = true;
             if (!visible) return;
-            if (TV.topNav() === TV.shell.screen) { clearTimeout(redrawTimer); var z = zone; render(); zone = Math.min(z, strips.length - 1); paint(); return; }
+            if (TV.topNav() === TV.shell.screen) { clearTimeout(redrawTimer); render(); return; }
             // Something is open over Home (the "Pick up where you left off?" question…): drawn again once it closes
             clearTimeout(redrawTimer);
             redrawTimer = setTimeout(function again() {
