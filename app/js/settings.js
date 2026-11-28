@@ -61,8 +61,6 @@
         if (D.sources().length) rows.push({ label: T("Edit on Your Phone"), acc: "chevron", icon: "phone", desc: T("Hide and order your categories, make your groups of channels, order your favorites, rename or hide channels on your phone, then send it all to the TV."),
             run: function () { push(editPhonePage()); } });
         rows.push({ label: T("Add a Playlist"), acc: "chevron", icon: "plus", desc: T("Your M3U playlist, your Xtream account, a Stalker portal, or your own media server (Jellyfin, Emby, Plex)."), run: function () { push(addPage()); } });
-        rows.push({ label: T("Backup & Restore"), icon: "list", acc: "chevron",
-            desc: T("Save all your app data to a file, or restore it from a backup."), run: function () { push(backupPage()); } });
         rows.push({ section: T("Playback") });
         rows.push(toggleRow(T("Automatic Preview"), "autoPreview", T("In Live TV, staying on a channel plays it behind the list. Off: a channel only plays when you press OK.")));
         rows.push(toggleRow(T("Keep the Channel in the Guide"), "guideKeep", T("In the TV Guide, the channel you were watching keeps playing behind it while you look at the others. OK changes the channel.")));
@@ -184,6 +182,8 @@
                 if (code) items.push({ label: T("Turn Off"), danger: true, run: function () { TV.voice.setRelayCode(""); redraw(); } });
                 TV.menu(T("Alexa Skill"), items);
             } });
+        rows.push({ label: T("Backup & Restore"), icon: "list", acc: "chevron",
+            desc: T("Save all your app data to a file, or restore it from a backup."), run: function () { push(backupPage()); } });
         rows.push({ section: T("Updates") });
         rows.push(toggleRow(T("Automatic Updates"), "autoUpdate", T("APL TV checks GitHub every 6 hours and updates itself, then restarts when nothing is playing. Your playlists and settings stay.")));
         rows.push({ label: T("Check for Updates"), icon: "refresh", run: function () { if (TV.updater) TV.updater.check(true); } });
