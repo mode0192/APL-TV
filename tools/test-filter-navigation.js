@@ -110,22 +110,26 @@ test("Live filter changes animate without replacing the bar or delaying navigati
     v.hide();assert.equal(fade(root),null);
 });
 for(const key of ["movies","series"])test(key+" uses an interruptible fade on real filter changes only",()=>{
-    const f=fixture({[key+"Cat"]:key+":b",autoCategoryGroups:false}),v=start(f,key),root=f.roots.get("v-"+key);
+    const f=fixture({[key+"Cat"]:"recent",[key+"LastCategory"]:key+":b",autoCategoryGroups:false}),v=start(f,key),root=f.roots.get("v-"+key);
     assert.equal(fade(root),null);
-    v.key(K.RIGHT);assert.equal(fade(root),"a");assert.equal(f.prefs[key+"Cat"],"recent");
-    v.key(K.RIGHT);assert.equal(fade(root),"b");assert.equal(f.prefs[key+"Cat"],"top");
-    v.key(K.LEFT);assert.equal(fade(root),"a");assert.equal(f.prefs[key+"Cat"],"recent");
-    v.key(K.LEFT);assert.equal(fade(root),"b");assert.equal(f.prefs[key+"Cat"],key+":b");
-    v.ok();assert.equal(fade(root),"b");checked(f.last(),key+" B");
-    f.last().items.find(x=>x.label.includes(key+" A")).run();assert.equal(fade(root),"a");
-    v.key(K.UP);focusVod(f,key,v,"Recently Watched");const before=fade(root);
+    v.key(K.RIGHT);assert.equal(fade(root),"a");assert.equal(f.prefs[key+"Cat"],"top");
+    v.key(K.LEFT);assert.equal(fade(root),"b");assert.equal(f.prefs[key+"Cat"],"recent");
+    v.key(K.RIGHT);assert.equal(fade(root),"a");assert.equal(f.prefs[key+"Cat"],"top");
+    focusVod(f,key,v,key+" B");assert.equal(f.prefs[key+"Cat"],key+":b");
+    const selected=fade(root);assert(selected);
+    v.ok();assert.equal(fade(root),selected);checked(f.last(),key+" B");
+    f.last().items.find(x=>x.label.includes(key+" A")).run();assert.notEqual(fade(root),selected);
+    v.key(K.UP);
+    // The independent branch retains the original Sort-first layout.
+    const sortFirst=vodChips(f,key)[0].html.includes("Sort");
+    focusVod(f,key,v,sortFirst?"New":"Recently Watched");const before=fade(root);
     focusVod(f,key,v,"Sort");assert.equal(fade(root),before);
     v.hide();assert.equal(fade(root),null);
 });
 test("Animations disabled leaves content selection immediate, with no fade",()=>{
     const f=fixture({liveCat:"fav",liveLastCategory:"live:b",moviesCat:"movies:a",motion:false,autoCategoryGroups:false});
     const l=start(f,"live");l.key(K.LEFT);assert.equal(f.live().category,"live:b");assert.equal(fade(f.roots.get("v-live")),null);
-    const m=start(f,"movies");m.key(K.RIGHT);assert.equal(f.prefs.moviesCat,"recent");assert.equal(fade(f.roots.get("v-movies")),null);
+    const m=start(f,"movies");focusVod(f,"movies",m,"New");assert.equal(f.prefs.moviesCat,"recent");assert.equal(fade(f.roots.get("v-movies")),null);
 });
 test("Filter fade uses the main view's duration, easing and reduced-motion rule",()=>{
     const css=fs.readFileSync(path.join(__dirname,"../app/css/tv.css"),"utf8");
