@@ -13,7 +13,11 @@
     var PX_MIN = 10, ROW_H = 92, GRID_W = 1520, SPAN_MIN = Math.floor(GRID_W / PX_MIN);
     var root, top, gridBody, rowsEl, ruler, nowLine, catBtn;
     var chans = [], row = 0, focusTime = 0, t0 = 0, scrollY = 0, cells = {}, visible = false, zone = "grid", previewTimer = null, playingId = null;
-    var catId = null, emptyMessage, emptyMode = false;
+    var catId = null, emptyMessage, emptyMode = false, headers = Object.create(null);
+    function clearHeaders() {
+        for (var k in headers) TV.cancelLogo(headers[k].logo);
+        headers = Object.create(null);
+    }
 
     function build() {
         root = TV.$("v-guide");
@@ -60,7 +64,7 @@
         }
         clearTimeout(previewTimer);
         if (playingId && !TV.osd.isOpen() && !TV.multiview.isOpen()) { TV.player.stop(); playingId = null; }
-        cells = {};
+        cells = {}; clearHeaders(); rowsEl.innerHTML = "";
         var title = state === "playlist" ? T("No playlist yet") : state === "channels" ? T("No channels here.") : T("No guide");
         var message = state === "disabled" ? T("Turn it on in Settings.") : state === "channels" ? "" : T("Add one in Settings.");
         emptyMessage.innerHTML = "<div class='empty__title'>" + esc(title) + "</div>" +
@@ -100,6 +104,7 @@
 
     function drawRows() {
         if (updateEmpty()) return;
+        var previous = headers; headers = Object.create(null);
         rowsEl.innerHTML = "";
         cells = {};
         var first = Math.max(0, row - 4), last = Math.min(chans.length, first + 11);
@@ -108,13 +113,18 @@
         var now = Date.now();
         for (var i = first; i < last; i++) {
             var ch = chans[i], r = el("div", "grow");
-            var chEl = el("div", "grow__ch" + (playingId === ch.id ? " is-current" : ""));
-            var logo = el("div", "grow__logo");
-            TV.logoBox(logo, ch);
-            chEl.appendChild(el("div", "grow__num", String(ch.num)));
-            chEl.appendChild(logo);
-            chEl.appendChild(el("div", "grow__name", esc(ch.name)));
-            r.appendChild(chEl);
+            var key = String(ch.id), sig = JSON.stringify([ch.num, ch.name, TV.imageUrls(ch.logo)]), h = previous[key];
+            if (!h || h.sig !== sig) {
+                if (h) TV.cancelLogo(h.logo);
+                h = { sig: sig, node: el("div", "grow__ch"), logo: el("div", "grow__logo") };
+                h.node.appendChild(el("div", "grow__num", String(ch.num)));
+                h.node.appendChild(h.logo);
+                h.node.appendChild(el("div", "grow__name", esc(ch.name)));
+            }
+            TV.logoBox(h.logo, ch);
+            h.node.classList.toggle("is-current", playingId === ch.id);
+            headers[key] = h;
+            r.appendChild(h.node);
             var pr = el("div", "grow__progs");
             cells[i] = [];
             // the provider keeps this channel: its past programmes say so (a small replay mark), from how far back
@@ -133,6 +143,7 @@
             r.appendChild(pr);
             rowsEl.appendChild(r);
         }
+        for (var key in previous) if (!headers[key]) TV.cancelLogo(previous[key].logo);
         var y = row * ROW_H;
         if (y - scrollY > 580 - ROW_H * 1.6) scrollY = y - 580 + ROW_H * 1.6;
         if (y - scrollY < 0) scrollY = y;
