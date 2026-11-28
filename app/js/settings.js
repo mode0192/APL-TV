@@ -104,6 +104,7 @@
                 choose(T("Light Mode"), "lightMode", LIGHT, function () { if (TV.pref("lightMode") !== was) setTimeout(function () { global.location.reload(); }, 300); });
             } });
         rows.push(toggleRow(T("Sports Tab"), "sportsTab", T("The Sports tab in the top bar. Off: it goes away, and Sports loads nothing at all."), function () { TV.shell.retab(); }));
+        rows.push({ label: T("Home Rows"), icon: "list", acc: "chevron", desc: T("Choose which rows appear on Home and in what order."), run: function () { push(homeRowsPage()); } });
         rows.push({ label: T("Adult Content"), value: TV.pref("showAdult") ? T("Shown") : T("Hidden"), desc: T("Categories and channels for adults are hidden everywhere."),
             run: function () {
                 if (TV.pref("showAdult")) { TV.setPref("showAdult", false); D.rebuild(); redraw(); return; }
@@ -244,6 +245,41 @@
         return "<div class='subprev subSize-" + TV.pref("subSize") + " subColor-" + TV.pref("subColor") + " subBg-" + TV.pref("subBg") + " subPos-" + TV.pref("subPos") + "'>" +
             "<div class='osd__subs'><span>" + esc(T("This is how subtitles look.")) + "</span></div></div>";
     }
+    function homeRowsPage() {
+        var model = TV.homeRows, list = model.list(), rows = [], kinds = { live: T("Live TV"), movies: T("Movies"), series: T("Series") };
+        rows.push({ label: T("Add a Category"), icon: "plus", acc: "chevron", desc: T("Choose a Live TV, movie or series category from your provider to add to Home."),
+            run: function () {
+                TV.menu(T("Add a Category"), ["live", "movies", "series"].map(function (kind) {
+                    return { label: kinds[kind], run: function () {
+                        if (!model.categories(kind).length) { TV.toast(T("No categories available.")); return; }
+                        TV.live.pickCategory(null, function (c) {
+                            var i = model.add(kind, c.id);
+                            if (i >= 0) redraw(i + 1);
+                        }, [], kind, T("Provider's Categories"));
+                    } };
+                }));
+            } });
+        list.forEach(function (r, i) {
+            var type = r.category || r.media, title = r.title + (type ? " · " + kinds[type] : "");
+            rows.push({ label: title, value: r.hidden ? T("Hidden") : r.available ? T("Visible") : T("Unavailable"), acc: "chevron",
+                desc: T("OK: move this row, hide or show it, or remove an added category."),
+                run: function () {
+                    var choices = [{ label: r.hidden ? T("Show") : T("Hide"), run: function () { model.toggle(r.id); redraw(i + 1); } }];
+                    if (i > 0) choices.push({ label: T("Move Up"), run: function () { redraw(model.move(r.id, -1) + 1); } });
+                    if (i < list.length - 1) choices.push({ label: T("Move Down"), run: function () { redraw(model.move(r.id, 1) + 1); } });
+                    if (i > 1) choices.push({ label: T("Move to Top"), run: function () { redraw(model.move(r.id, -i) + 1); } });
+                    if (i < list.length - 2) choices.push({ label: T("Move to Bottom"), run: function () { redraw(model.move(r.id, list.length - 1 - i) + 1); } });
+                    if (r.category) choices.push({ label: T("Remove"), danger: true, run: function () { model.remove(r.id); redraw(i + 1); } });
+                    TV.menu(title, choices);
+                } });
+        });
+        rows.push({ label: T("Reset Home Rows"), icon: "refresh", run: function () {
+            TV.alert({ title: T("Reset Home Rows?"), message: T("Restore the original Home layout and remove your custom rows."), buttons: [
+                { label: T("Cancel") }, { label: T("Reset Home Rows"), run: function () { model.reset(); redraw(0); } }] });
+        } });
+        return { title: T("Home Rows"), icon: "list", desc: T("Choose which rows appear on Home and in what order."), rows: rows, rebuild: homeRowsPage };
+    }
+
     function themesPage() {
         var on = D.themesOn();
         var rows = TV.meta.themes().map(function (t) {
