@@ -167,6 +167,7 @@
         this.inner = opts.inner || el("div");
         if (!opts.inner) this.clip.appendChild(this.inner);
         this.step = opts.step; this.viewW = opts.viewW || 1728;
+        this.focusSlot = opts.focusSlot === undefined ? 1 : opts.focusSlot;
         this.render = opts.render; this.onFocus = opts.onFocus || function () {};
         this.items = []; this.index = 0; this.scroll = 0; this.active = false; this.cards = {}; this.marked = -1; this.spare = null;
         this.onWindow = opts.onWindow || null;
@@ -179,8 +180,8 @@
     HList.prototype.current = function () { return this.items[this.index]; };
     HList.prototype.draw = function () {
         var n = this.items.length, step = this.step;
-        // The focused card stays second from the left once the row has moved, as in the Apple TV app
-        this.scroll = Math.max(0, Math.min((this.index - 1) * step, n * step - this.viewW + step * 0.4));
+        // Anchor focus at the requested card position, until the end-of-list limit.
+        this.scroll = Math.max(0, Math.min((this.index - this.focusSlot) * step, n * step - this.viewW + step * 0.4));
         if (this.scroll < 0 || n * step <= this.viewW) this.scroll = 0;
         // The cards on screen now; spare cards on each side a moment later, once the move is drawn
         var first = Math.max(0, Math.floor(this.scroll / step)), last = Math.min(n, Math.ceil((this.scroll + this.viewW) / step) + 1);

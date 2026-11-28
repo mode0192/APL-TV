@@ -40,7 +40,7 @@
         root.appendChild(hint);
         emptyMessage = el("div", "empty");
         root.appendChild(emptyMessage);
-        cards = new TV.HList({ clip: cardsBox, inner: inner, step: 336, viewW: 1728, render: renderCard, onFocus: onCardFocus,
+        cards = new TV.HList({ clip: cardsBox, inner: inner, step: 336, viewW: 1728, focusSlot: 0, render: renderCard, onFocus: onCardFocus,
             onWindow: function (a, b) { for (var i = a; i < b; i++) { var c = cards.items[i]; if (c) TV.prefetchLogo(c.logo); } } });
         built = true;
     }
