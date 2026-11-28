@@ -18,7 +18,7 @@
         ["bgImgA", "bgImgB"].forEach(function (id) {
             var img = TV.$(id);
             img.classList.remove("is-on");
-            img.innerHTML = "";
+            img.style.backgroundImage = "";
         });
     }
     // Live TV and Guide use the plain backdrop until their video starts.
@@ -46,7 +46,6 @@
         TV.uncalm(bgTimer);
         if (bgCancel) bgCancel();
         bgCancel = null;
-        if (!urls.length) { clearBgImages(); return; }
         bgTimer = TV.calm(function () {
             bgTimer = null;
             if (!current()) return;
@@ -54,16 +53,14 @@
             bgCancel = TV.loadImage(urls, {
                 size: "w1280", minAspect: 1.2, current: current,
                 onload: function (im, url) {
-                    // Focus settling is already handled before the request.
-                    // Reuse the loaded image on the next frame, not another idle wait.
-                    requestAnimationFrame(function () {
+                    bgTimer = TV.calm(function () {
                         if (!current()) return;
                         var a = TV.$(bgFlip ? "bgImgA" : "bgImgB"), o = TV.$(bgFlip ? "bgImgB" : "bgImgA");
                         if (TV.mark) TV.mark("bg");
-                        a.innerHTML = ""; im.className = "artwork-backdrop-img"; a.appendChild(im);
+                        a.style.backgroundImage = TV.cssUrl(url);
                         a.classList.add("is-on"); o.classList.remove("is-on");
                         bgFlip = !bgFlip;
-                    });
+                    }, 380);
                 },
                 onerror: function () {
                     if (!current()) return;
@@ -99,7 +96,6 @@
     VList.prototype.set = function (items, index) {
         this.items = items || [];
         this.index = TV.clamp(index || 0, 0, Math.max(0, this.items.length - 1));
-        for (var k in this.rows) disposeCard(this.rows[k]);
         this.inner.innerHTML = "";
         this.rows = {}; this.marked = -1;
         this.inner.style.height = (this.top + this.items.length * this.rowH) + "px";
@@ -121,7 +117,7 @@
         if (y - s < rowH * 1.2) s = Math.max(0, y - rowH * 1.2);
         this.scroll = s;
         var first = Math.max(0, Math.floor((s - this.top) / rowH) - 3), last = Math.min(n, Math.ceil((s + this.viewH - this.top) / rowH) + 3);
-        for (var k in this.rows) { var i = +k; if (i < first || i >= last) { disposeCard(this.rows[k]); this.inner.removeChild(this.rows[k]); delete this.rows[k]; if (i === this.marked) this.marked = -1; } }
+        for (var k in this.rows) { var i = +k; if (i < first || i >= last) { this.inner.removeChild(this.rows[k]); delete this.rows[k]; if (i === this.marked) this.marked = -1; } }
         for (var j = first; j < last; j++) if (!this.rows[j]) this.makeRow(j);
         this.inner.style.transform = "translateY(" + (-s) + "px)";
         this.mark();
@@ -158,7 +154,7 @@
     VList.prototype.setActive = function (on) { this.active = on; this.mark(); };
     /* The rows on screen made again (new guide data): the others are made when they come into view */
     VList.prototype.refresh = function () {
-        for (var k in this.rows) { disposeCard(this.rows[k]); this.inner.removeChild(this.rows[k]); }
+        for (var k in this.rows) { this.inner.removeChild(this.rows[k]); }
         this.rows = {}; this.marked = -1;
         this.draw();
     };
@@ -175,17 +171,7 @@
         this.items = []; this.index = 0; this.scroll = 0; this.active = false; this.cards = {}; this.marked = -1; this.spare = null;
         this.onWindow = opts.onWindow || null;
     }
-    HList.prototype.stopSpare = function () {
-        if (this.spare !== null) cancelAnimationFrame(this.spare);
-        this.spare = null; this.gen = (this.gen || 0) + 1;
-    };
-    HList.prototype.removeCard = function (i) {
-        disposeCard(this.cards[i]); this.inner.removeChild(this.cards[i]); delete this.cards[i];
-        if (+i === this.marked) this.marked = -1;
-    };
     HList.prototype.set = function (items, index) {
-        this.stopSpare();
-        for (var k in this.cards) this.removeCard(k);
         this.items = items || []; this.index = TV.clamp(index || 0, 0, Math.max(0, this.items.length - 1));
         this.inner.innerHTML = ""; this.cards = {}; this.marked = -1;
         this.draw();
@@ -196,30 +182,32 @@
         // The focused card stays second from the left once the row has moved, as in the Apple TV app
         this.scroll = Math.max(0, Math.min((this.index - 1) * step, n * step - this.viewW + step * 0.4));
         if (this.scroll < 0 || n * step <= this.viewW) this.scroll = 0;
+        // The cards on screen now; spare cards on each side a moment later, once the move is drawn
         var first = Math.max(0, Math.floor(this.scroll / step)), last = Math.min(n, Math.ceil((this.scroll + this.viewW) / step) + 1);
-        var self = this, margin = TV.SMALL ? 3 : 6, a = Math.max(0, first - margin), b = Math.min(n, last + margin);
-        this.stopSpare();
-        for (var k in this.cards) if (+k < a || +k >= b) this.removeCard(k);
+        if (TV.mark) for (var m = first; m < last; m++) if (!this.cards[m]) { TV.mark("make"); break; }
         this.fill(first, last, false);
         this.inner.style.transform = "translateX(" + (-this.scroll) + "px)";
         this.mark();
-        // Prepare the actual neighboring logo cards, not a separate image request.
-        var todo = [], gen = this.gen, spare = TV.SMALL ? 2 : 4;
-        for (var j = 0; j < spare; j++) {
-            if (last + j < n && !this.cards[last + j]) todo.push(last + j);
-            if (first - j - 1 >= 0 && !this.cards[first - j - 1]) todo.push(first - j - 1);
-        }
-        function frame() {
-            if (self.gen !== gen) return;
-            self.spare = null;
-            if (todo.length) { var i = todo.shift(); self.fill(i, i + 1, false); }
-            if (todo.length) self.spare = requestAnimationFrame(frame);
-        }
-        if (todo.length) this.spare = requestAnimationFrame(frame);
-        if (this.onWindow) this.onWindow(a, b);
+        var self = this;
+        TV.uncalm(this.spare);
+        this.spare = TV.calm(function () {
+            var a = Math.max(0, first - 3), b = Math.min(n, last + 4), todo = [];
+            for (var k in self.cards) { var i = +k; if (i < a || i >= b) { self.inner.removeChild(self.cards[k]); delete self.cards[k]; if (i === self.marked) self.marked = -1; } }
+            for (var j = a; j < b; j++) if (!self.cards[j]) todo.push(j);
+            var gen = self.gen = (self.gen || 0) + 1;
+            (function step() {
+                if (self.gen !== gen || !todo.length) return;
+                var x = todo.shift();
+                if (Date.now() - TV.keyAt < 300) return;   // a new move started: the next calm moment goes on
+                if (TV.mark) TV.mark("spare");
+                self.fill(x, x + 1, false);
+                requestAnimationFrame(step);
+            })();
+        }, 320);
+        if (this.onWindow) this.onWindow(Math.max(0, first - 6), Math.min(n, last + 10));
     };
     HList.prototype.fill = function (first, last, prune) {
-        if (prune) for (var k in this.cards) { var i = +k; if (i < first || i >= last) this.removeCard(k); }
+        if (prune) for (var k in this.cards) { var i = +k; if (i < first || i >= last) { this.inner.removeChild(this.cards[k]); delete this.cards[k]; if (i === this.marked) this.marked = -1; } }
         for (var j = first; j < last; j++) if (!this.cards[j]) {
             var c = this.render(this.items[j], j);
             c.style.left = (j * this.step) + "px";
@@ -248,15 +236,7 @@
         return true;
     };
     HList.prototype.setActive = function (on) { this.active = on; var c = this.cards[this.index]; if (c) c.classList.toggle("is-focused", on); this.marked = this.index; };
-    HList.prototype.refresh = function () {
-        this.stopSpare();
-        for (var k in this.cards) {
-            var old = this.cards[k], logo = old.querySelector(".artwork-logo-box"), fresh = this.render(this.items[k], +k, logo);
-            disposeCard(old); fresh.style.left = old.style.left;
-            this.inner.replaceChild(fresh, old); this.cards[k] = fresh;
-        }
-        this.marked = -1; this.draw();
-    };
+    HList.prototype.refresh = function () { for (var k in this.cards) this.inner.removeChild(this.cards[k]); this.cards = {}; this.marked = -1; this.draw(); };
     TV.HList = HList;
 
     /* ---------- Strip (a row of cards) ---------- */
@@ -280,12 +260,10 @@
         this.clipEl.appendChild(this.strip);
         this.root.appendChild(this.clipEl);
         this.cards = [];
-        this.artVisible = !opts.deferArt;
         this.build();
     }
     Strip.prototype.build = function () {
-        this.cards.forEach(disposeCard);
-        this.strip.innerHTML = ""; this.cards = []; this._cw = 0; this._step = 0;
+        this.strip.innerHTML = ""; this.cards = []; this._cw = 0;
         this.grow(9);
         this.lazy();
     };
@@ -293,7 +271,6 @@
     Strip.prototype.grow = function (upTo) {
         for (var i = this.cards.length; i < Math.min(this.items.length, upTo); i++) {
             var c = this.make(this.items[i], i);
-            c._stripItem = this.items[i];
             this.cards.push(c); this.strip.appendChild(c);
         }
     };
@@ -305,10 +282,8 @@
         if (!this._step && this.cards.length > 1 && this.cards[1].offsetLeft > this.cards[0].offsetLeft) this._step = this.cards[1].offsetLeft - this.cards[0].offsetLeft;
         return this._step || (this.cardW() + this.gap);
     };
-    Strip.prototype.setArtVisible = function (on) { this.artVisible = on; if (on) this.lazy(); };
     Strip.prototype.lazy = function () {
-        if (!this.artVisible) return;
-        var w = this.step(), first = Math.floor(this.scroll / w) - 1, last = first + Math.ceil(this.width / w) + 3;
+        var w = this.cardW() + this.gap, first = Math.floor(this.scroll / w) - 1, last = first + Math.ceil(this.width / w) + 3;
         for (var i = Math.max(0, first); i < Math.min(this.cards.length, last); i++) {
             var c = this.cards[i];
             if (c._art && !c._loaded) { c._loaded = true; c._art(); }
@@ -345,32 +320,22 @@
         this.focus(i); TV.sound.tick();
         return true;
     };
-    // Reconcile a row rather than recreating its artwork. Search resets to the
-    // first result; detail-page refreshes keep the current item and position.
-    Strip.prototype.replaceSearchItems = function (items, keep) {
-        var old = this.cards, next = [], used = [], selected = keep && this.current(), oldIndex = this.index;
-        var same = items.length === this.items.length && items.every(function (it, i) { return it === this.items[i]; }, this);
-        if (keep && same) {
-            old.forEach(function (c) { if (c._refresh) c._refresh(); });
-            this.lazy(); return;
-        }
-        var n = Math.min(items.length, keep ? Math.max(9, old.length) : 9);
-        this.items = items.slice();
-        this.index = keep ? TV.clamp(items.indexOf(selected) >= 0 ? items.indexOf(selected) : oldIndex, 0, Math.max(0, items.length - 1)) : 0;
-        if (!keep) this.scroll = 0;
+    // Search result updates retain loaded cards for titles still present.
+    // Build only the new first screen and release cards no longer in the result.
+    Strip.prototype.replaceSearchItems = function (items) {
+        var old = this.cards, next = [], used = [], n = Math.min(items.length, 9);
+        this.items = items.slice(); this.index = 0; this.scroll = 0;
         for (var i = 0; i < n; i++) {
             var at = -1;
-            for (var j = 0; j < old.length; j++) if (!used[j] && old[j]._stripItem === items[i]) { at = j; break; }
+            for (var j = 0; j < old.length; j++) if (!used[j] && old[j]._item === items[i]) { at = j; break; }
             var c = at < 0 ? this.make(items[i], i) : old[at];
-            c._stripItem = items[i];
             if (at >= 0) { used[at] = true; if (c._refresh) c._refresh(); }
             c.classList.remove("is-focused");
             next.push(c); this.strip.appendChild(c);
         }
         for (var k = 0; k < old.length; k++) if (!used[k]) { disposeCard(old[k]); this.strip.removeChild(old[k]); }
-        this.cards = next;
-        if (keep && items.length) { this.grow(this.index + 9); this.focus(this.index, true); }
-        else { this.strip.style.transform = "translateX(0px)"; this.lazy(); }
+        this.cards = next; this.strip.style.transform = "translateX(0px)";
+        this.lazy();
     };
     Strip.prototype.dispose = function () {
         this.cards.forEach(disposeCard);
@@ -533,14 +498,7 @@
     TV.Grid = Grid;
 
     /* ---------- cards ---------- */
-    function disposeCard(c) {
-        if (!c) return;
-        if (c._dispose) c._dispose();
-        if (c.querySelectorAll) {
-            var logos = c.querySelectorAll(".artwork-logo-box");
-            for (var i = 0; i < logos.length; i++) TV.cancelLogo(logos[i]);
-        }
-    }
+    function disposeCard(c) { if (c && c._dispose) c._dispose(); }
     function cancelCardArt(node) {
         node._artRequest = (node._artRequest || 0) + 1;
         if (node._artCancel) node._artCancel();
@@ -608,8 +566,7 @@
                 c._dispose();
                 // The provider's cover first; metadata for a missing/failed cover
                 // is more urgent than a rating for an already usable cover.
-                var covers = TV.imageUrls([item.poster, item._ref && item._ref.poster]);
-                var cycle = ++artCycle, found = TV.meta.known && TV.meta.known(item), failed = !covers.length, swapped = false, promoted = false;
+                var cycle = ++artCycle, found = TV.meta.known && TV.meta.known(item), failed = !TV.imageUrl(item.poster), swapped = false, promoted = false;
                 function fromTmdb() {
                     if (cycle === artCycle && failed && found && !swapped) {
                         swapped = true;
@@ -630,7 +587,7 @@
                         });
                     }, undefined, urgent);
                 }
-                if (!failed) artLoader(art, covers, null, function () {
+                if (!failed) artLoader(art, item.poster, null, function () {
                     failed = true; fromTmdb();
                     if (!swapped && !promoted) metadata(true);
                 })();
@@ -695,7 +652,7 @@
             var c = el("div", "card card--channel"), art = el("div", "card__art");
             // a long name without a logo ("EVENT 01 : ALBANIE VS FINLANDE 20:45") in smaller letters, under the LIVE badge
             var txt = " card__logo--txt" + (String(ch.name).length > 16 ? " is-long" : "");
-            var logo = el("div", "card__logo" + txt, esc(ch.name));
+            var logo = el("div", "card__logo" + (ch.logo ? "" : txt), ch.logo ? "" : esc(ch.name));
             art.appendChild(logo);
             var now = el("div", "card__now"), bar = el("div", "card__bar");
             bar.innerHTML = "<i style='width:0'></i>";
@@ -703,11 +660,18 @@
             art.appendChild(el("div", "card__live", "<span class='badge badge--live'>" + esc(T("LIVE")) + "</span>"));
             c.appendChild(art);
             c.appendChild(el("div", "card__cap", esc(ch.name)));
+            var pendingLogo = null;
+            c._dispose = function () {
+                if (pendingLogo) { pendingLogo.onload = pendingLogo.onerror = null; pendingLogo.src = ""; pendingLogo = null; }
+            };
             c._art = function () {
-                TV.logoBox(logo, ch, function (ok) {
-                    logo.className = "card__logo artwork-logo-box" + (ok ? "" : txt);
-                    if (!ok) logo.textContent = ch.name;
-                });
+                if (ch.logo) {
+                    c._dispose();
+                    var im = pendingLogo = new Image();
+                    im.onload = function () { pendingLogo = null; logo.style.backgroundImage = TV.cssUrl(ch.logo); };
+                    im.onerror = function () { pendingLogo = null; logo.className = "card__logo" + txt; logo.textContent = ch.name; };
+                    im.src = ch.logo;
+                }
             };
             c._update = function () {
                 var n = TV.epg.now(ch);
@@ -720,82 +684,39 @@
             return c;
         }
     };
-    // Reuse a loaded title logo on a metadata-only redraw. Keep the text title
-    // until a usable logo has actually loaded, and reject old-page callbacks.
-    TV.titleLogo = function (state, title, values, cls) {
-        var key = TV.imageUrls(values).join("\n");
-        state.title = title;
-        function show(im) {
-            var target = state.title;
-            if (target && target.parentNode) target.parentNode.replaceChild(im, target);
-        }
-        if (key === state.key && state.image) { show(state.image); return; }
-        if (key === state.key && state.cancel) return;
-        if (state.cancel) state.cancel();
-        state.key = key; state.image = null; state.cancel = null;
-        var request = state.request = (state.request || 0) + 1;
-        if (!key) return;
-        state.cancel = TV.loadImage(values, {
-            minWidth: 2, minHeight: 2, decode: false, current: function () { return request === state.request; },
-            onload: function (im) { im.className = cls; state.image = im; state.cancel = null; show(im); }
-        });
+    var logoOk = {}, logoBad = {}, logoWait = {};
+    /* A logo fetched and decoded before its card appears: the move itself then costs nothing */
+    TV.prefetchLogo = function (u) {
+        if (!u || logoOk[u] || logoBad[u] || logoWait[u]) return;
+        logoWait[u] = 1;
+        var im = new Image();
+        im.onload = function () {
+            if (im.decode) im.decode().then(function () { logoOk[u] = 1; delete logoWait[u]; }, function () { logoOk[u] = 1; delete logoWait[u]; });
+            else { logoOk[u] = 1; delete logoWait[u]; }
+        };
+        im.onerror = function () { logoBad[u] = 1; delete logoWait[u]; };
+        im.src = u;
     };
-    TV.cancelTitleLogo = function (state) {
-        state.request = (state.request || 0) + 1;
-        if (state.cancel) state.cancel();
-        state.key = ""; state.cancel = null; state.image = null; state.title = null;
-    };
-
-    // Person/cast photos keep the current usable image until an upgrade is ready.
-    TV.photoBox = function (node, values, name, size) {
-        var key = JSON.stringify([TV.imageUrls(values), size]), old = node._photoState;
-        if (old && old.key === key) return;
-        if (old && old.cancel) old.cancel();
-        var state = node._photoState = { key: key, cancel: null };
-        if (!node.querySelector(".artwork-person-img")) node.textContent = String(name || "").split(/\s+/).map(function (w) { return w.charAt(0); }).join("").slice(0, 2).toUpperCase();
-        state.cancel = TV.loadImage(values, { size: size, decode: false, current: function () { return node._photoState === state; }, onload: function (im) {
-            im.className = "artwork-person-img"; node.innerHTML = ""; node.appendChild(im);
-        } });
-    };
-    TV.cancelPhoto = function (node) { var old = node && node._photoState; if (old && old.cancel) old.cancel(); if (node) node._photoState = null; };
-
-    // Load the element that will actually be displayed. Do not download a throwaway
-    // preflight Image and then ask CSS for the same URL, or blacklist failures forever.
-    TV.cancelLogo = function (node) {
-        var old = node && node._logoState;
-        if (!old) return;
-        node._logoState = null;
-        if (old.cancel) old.cancel();
-    };
+    // Optional result callback requests an image-only box. All ordinary cards
+    // and other callers keep the original channel-name fallback.
     TV.logoBox = function (node, ch, onLogo) {
-        var urls = TV.imageUrls(ch.logo), key = JSON.stringify([urls, ch.name]), old = node._logoState;
-        node.classList.add("artwork-logo-box");
-        if (old && old.key === key && (old.status !== "missing" || Date.now() - old.at < 30000)) {
-            old.callback = onLogo;
-            if (old.status !== "loading" && onLogo) onLogo(old.status === "ready");
-            return;
-        }
-        TV.cancelLogo(node);
-        var state = node._logoState = { key: key, status: "loading", callback: onLogo, cancel: null, at: 0 };
-        node.innerHTML = onLogo ? "" : esc(ch.name);
-        function current() { return node._logoState === state; }
+        node.textContent = "";
+        node.style.backgroundImage = "";
+        var u = ch.logo;
         function missing() {
-            if (!current()) return;
-            state.status = "missing"; state.at = Date.now();
-            if (state.callback) state.callback(false);
+            if (onLogo) onLogo(false);
             else node.textContent = ch.name;
         }
-        state.cancel = TV.loadImage(urls, {
-            minWidth: 2, minHeight: 2, decode: false, current: current,
-            onload: function (im) {
-                if (!current()) return;
-                state.status = "ready";
-                im.className = "artwork-logo-img";
-                node.innerHTML = ""; node.appendChild(im);
-                if (state.callback) state.callback(true);
-            },
-            onerror: missing
-        });
+        function ready() {
+            node.style.backgroundImage = TV.cssUrl(u);
+            if (onLogo) onLogo(true);
+        }
+        if (!u || logoBad[u]) { missing(); return; }
+        if (logoOk[u]) { ready(); return; }
+        var im = new Image();
+        im.onload = function () { logoOk[u] = 1; ready(); };
+        im.onerror = function () { logoBad[u] = 1; missing(); };
+        im.src = u;
     };
 
     /* ---------- menu (OK held) ---------- */

@@ -34,7 +34,9 @@
     }
     function resetBg() {
         bgKind = "";
-        bgEl.innerHTML = "";
+        bgEl.style.backgroundImage = "";
+        bgEl.style.backgroundSize = "";
+        bgEl.style.backgroundPosition = "";
         bgEl.style.webkitMaskImage = "";
         bgEl.style.maskImage = "";
     }
@@ -70,14 +72,16 @@
         var request = bgRequest;
         function current() { return isOpen && my === token && request === bgRequest && item === it; }
         function show(im, url, kind) {
-            if (!current() || (kind === "poster" && bgKind === "landscape")) return;
-            bgKind = kind;
-            im.className = "artwork-backdrop-img";
-            im.style.objectFit = kind === "poster" ? "contain" : "cover";
-            im.style.objectPosition = kind === "poster" ? "right center" : "center";
-            var mask = kind === "poster" ? posterMask(im) : "";
-            bgEl.style.webkitMaskImage = mask; bgEl.style.maskImage = mask;
-            bgEl.innerHTML = ""; bgEl.appendChild(im);
+            TV.later(function () {
+                if (!current() || (kind === "poster" && bgKind === "landscape")) return;
+                bgKind = kind;
+                bgEl.style.backgroundSize = kind === "poster" ? "contain" : "cover";
+                bgEl.style.backgroundPosition = kind === "poster" ? "right center" : "center";
+                var mask = kind === "poster" ? posterMask(im) : "";
+                bgEl.style.webkitMaskImage = mask;
+                bgEl.style.maskImage = mask;
+                bgEl.style.backgroundImage = TV.cssUrl(url);
+            });
         }
         function posterFallback() {
             if (!current() || bgKind === "landscape") return;
@@ -107,14 +111,6 @@
         }));
     }
 
-    var titleLogo = {};
-    function releaseRows() {
-        TV.cancelTitleLogo(titleLogo);
-        if (epStrip) epStrip.dispose();
-        if (castStrip) castStrip.dispose();
-        extras.forEach(function (x) { x.strip.dispose(); });
-        epStrip = castStrip = null; extras = [];
-    }
     function open(it, opts) {
         if (!root) build();
         opts = opts || {};
@@ -122,7 +118,6 @@
         if (opts.push && item && isOpen) history.push(item);
         else if (opts.push && item && !isOpen && lastClosed) history.push(lastClosed);
         else if (!opts.push && !opts.back) history = [];
-        releaseRows();
         item = it; meta = null; certInfo = null; seasons = {}; seasonKeys = []; seasonIndex = 0; epStrip = null; castStrip = null; extras = []; extraLists = {}; zone = "btns"; tmdbTv = 0;
         var my = ++token;
         cancelBg(); bgKey = ""; providerArt = {};
@@ -207,7 +202,6 @@
         token++;
         cancelBg(); bgKey = "";
         lastClosed = item;
-        releaseRows();
         isOpen = false;
         root.classList.remove("is-open");
         TV.popNav(screen);
@@ -280,14 +274,13 @@
         if (epStrip) keep.eps = epStrip.index;
         if (castStrip) keep.cast = castStrip.index;
         extras.forEach(function (x) { keep[x.id] = x.strip.index; });
-        var oldEp = epStrip, oldCast = castStrip, oldExtras = extras;
         inner.innerHTML = "";
 
         // ---- the first screen: everything one under the other, anchored at the bottom ----
         mainEl = el("div", "detail__main" + (it.kind === "movie" ? " detail__main--movie" : ""));
         var title = el("div", "detail__title", esc(m.title || it.title || it.name));
         mainEl.appendChild(title);
-        TV.titleLogo(titleLogo, title, m.logo, "detail__logo");
+        if (m.logo) { var im = el("img", "detail__logo"); im.onload = function () { if (title.parentNode) title.parentNode.replaceChild(im, title); }; im.src = m.logo; }
         var bits = [];
         var age = TV.meta.certBadge(certInfo);
         if (age) bits.push(age);
@@ -367,44 +360,33 @@
             });
             sectionEl.appendChild(seasonRow);
             var eps = seasons[seasonKeys[seasonIndex]] || [];
-            if (oldEp && oldEp._season === seasonKeys[seasonIndex]) { epStrip = oldEp; epStrip.replaceSearchItems(eps, true); }
-            else {
-                if (oldEp) oldEp.dispose();
-                epStrip = new TV.Strip({ items: eps, height: 400, left: 0, width: 1728, gap: 32, make: makeEp, onFocus: function () {} });
-            }
-            epStrip._season = seasonKeys[seasonIndex]; oldEp = null;
+            epStrip = new TV.Strip({ items: eps, height: 400, left: 0, width: 1728, gap: 32, make: makeEp, onFocus: function () {} });
             epStrip.root.className = "detail__eps";
             sectionEl.appendChild(epStrip.root);
             if (keep.eps >= 0 && keep.eps !== undefined) epStrip.focus(Math.min(keep.eps, eps.length - 1), true);
             else if (start) { var si = eps.indexOf(start.ep); if (si >= 0) epStrip.focus(si, true); }
         }
-        if (oldEp) oldEp.dispose();
         extras = [];
         ["saga", "similar", "director"].forEach(function (id) {
             var x = extraLists[id];
             if (!x || !x.items.length) return;
-            var reused = oldExtras.filter(function (e) { return e.id === id && e.title === x.title; })[0];
-            var s = reused ? reused.strip : new TV.Strip({ title: x.title, items: x.items, height: 440, left: 0, width: 1728, make: function (t) { return TV.card.poster(t); } });
-            if (reused) s.replaceSearchItems(x.items, true);
+            var s = new TV.Strip({ title: x.title, items: x.items, height: 440, left: 0, width: 1728, make: function (t) { return TV.card.poster(t); } });
             s.root.classList.add("detail__row");
             sectionEl.appendChild(s.root);
-            extras.push({ id: id, title: x.title, strip: s });
+            extras.push({ id: id, strip: s });
             if (keep[id] !== undefined) s.focus(Math.min(keep[id], x.items.length - 1), true);
         });
-        oldExtras.forEach(function (e) { if (!extras.some(function (x) { return x.strip === e.strip; })) e.strip.dispose(); });
         castStrip = null; castEl = null;
         var castList = (m.cast || []).filter(function (c) { return c && typeof c === "object" && c.id; });
         if (castList.length) {
             castEl = el("div", "detail__cast");
             castEl.appendChild(el("div", "detail__h", esc(T("Cast & Crew"))));
-            castStrip = oldCast || new TV.Strip({ items: castList, height: 300, left: 0, width: 1728, gap: 26, make: makePerson });
-            if (oldCast) { castStrip.replaceSearchItems(castList, true); oldCast = null; }
+            castStrip = new TV.Strip({ items: castList, height: 300, left: 0, width: 1728, gap: 26, make: makePerson });
             castStrip.root.className = "detail__caststrip";
             castEl.appendChild(castStrip.root);
             sectionEl.appendChild(castEl);
             if (keep.cast !== undefined) castStrip.focus(Math.min(keep.cast, castList.length - 1), true);
         }
-        if (oldCast) oldCast.dispose();
         inner.appendChild(sectionEl);
         zones = ["btns"];
         if (seasonRow) zones.push("seasons");
@@ -416,47 +398,34 @@
     }
     function makeEp(ep) {
         var c = el("div", "ep"), art = el("div", "ep__art"), key = item.id + "|" + ep.id;
-        var owner = item, my = token, season = seasonKeys[seasonIndex], request = 0, loads = [], lastArt = "";
-        var num = el("div", "ep__n"), title = el("div", "ep__t"), desc = el("div", "ep__d");
-        c.appendChild(art); c.appendChild(num); c.appendChild(title); c.appendChild(desc);
-        c._dispose = function () { request++; loads.forEach(function (cancel) { cancel(); }); loads = []; lastArt = ""; };
-        c._refresh = function () {
-            var r = D.resumeOf(key), seen = D.watched(owner, ep), badge = art.querySelector(".ep__seen"), bar = art.querySelector(".card__bar");
-            if (badge) art.removeChild(badge); if (bar) art.removeChild(bar);
-            c.classList.toggle("is-seen", !!seen);
-            if (seen) art.appendChild(el("div", "ep__seen", TV.icon("check", 20) + esc(T("Watched"))));
-            else if (r && r.dur) { var b = el("div", "card__bar"); b.innerHTML = "<i style='width:" + Math.round(100 * Math.min(1, r.pos / r.dur)) + "%'></i>"; art.appendChild(b); }
-            num.innerHTML = esc(T("Episode {n}", { n: ep.episode })) + (ep.dur ? " · " + esc(TV.runtime(Math.round(ep.dur / 60))) : "") + (ep.fromStremio ? " · Stremio" : "");
-            title.textContent = ep._name || ep.title || T("Episode {n}", { n: ep.episode });
-            desc.textContent = ep._plot || ep.plot || "";
-            if (c._loaded) c._art();
-        };
+        var owner = item, m = meta || {}, info = providerArt, my = token, season = seasonKeys[seasonIndex], request = 0, loads = [];
+        var r = D.resumeOf(key);
+        if (D.watched(item, ep)) { art.appendChild(el("div", "ep__seen", TV.icon("check", 20) + esc(T("Watched")))); c.classList.add("is-seen"); }
+        else if (r && r.dur) { var b = el("div", "card__bar"); b.innerHTML = "<i style='width:" + Math.round(100 * Math.min(1, r.pos / r.dur)) + "%'></i>"; art.appendChild(b); }
+        c.appendChild(art);
+        c.appendChild(el("div", "ep__n", esc(T("Episode {n}", { n: ep.episode })) + (ep.dur ? " · " + esc(TV.runtime(Math.round(ep.dur / 60))) : "") + (ep.fromStremio ? " · Stremio" : "")));
+        c.appendChild(el("div", "ep__t", esc(ep._name || ep.title || T("Episode {n}", { n: ep.episode }))));
+        c.appendChild(el("div", "ep__d", esc(ep._plot || ep.plot || "")));
         c._art = function () {
-            var m = meta || {}, info = providerArt;
-            var stills = TV.imageUrls([ep._still, ep.image]), landscapes = TV.imageUrls([m.backdrops, m.backdrop, info.backdrop_path, info.backdrop, owner.backdrop]);
-            var posters = TV.imageUrls([m.posters, m.poster, info.cover_big, info.cover, info.movie_image, owner.poster]);
-            var sig = JSON.stringify([stills, landscapes, posters, TV.SMALL]);
-            if (sig === lastArt) return;
-            c._dispose(); lastArt = sig;
-            var draw = request;
+            loads.forEach(function (cancel) { cancel(); }); loads = [];
+            var draw = ++request;
             function current() { return isOpen && my === token && item === owner && draw === request && seasonKeys[seasonIndex] === season; }
-            function show(im, url) {
-                if (!current()) return;
-                var old = art.querySelector(".artwork-episode-img");
-                if (old) art.removeChild(old);
-                im.className = "artwork-episode-img";
-                art.insertBefore(im, art.firstChild);
-            }
+            function show(im, url) { TV.later(function () { if (current()) art.style.backgroundImage = TV.cssUrl(url); }); }
             function posterFallback() {
-                loads.push(TV.loadImage(posters, { size: "w500", decode: false, current: current, onload: show }));
+                loads.push(TV.loadImage([m.posters, m.poster, info.cover_big, info.cover, info.movie_image, owner.poster], {
+                    size: "w500", current: current, onload: show
+                }));
             }
             function landscapeFallback() {
-                loads.push(TV.loadImage(landscapes, { size: "w780", minAspect: 1.2, decode: false, current: current, onload: show, onerror: posterFallback }));
+                loads.push(TV.loadImage([m.backdrops, m.backdrop, info.backdrop_path, info.backdrop, owner.backdrop], {
+                    size: "w780", minAspect: 1.2, current: current, onload: show, onerror: posterFallback
+                }));
             }
-            // Keep the higher-resolution still option and the Light Mode size.
-            loads.push(TV.loadImage(stills, { size: TV.SMALL ? "w300" : "original", minAspect: 1.2, decode: false, current: current, onload: show, onerror: landscapeFallback }));
+            // TMDB stills use their own image sizes; do not rewrite a full still to a poster-sized w500.
+            loads.push(TV.loadImage([ep._still, ep.image], {
+                size: TV.SMALL ? "w300" : "original", minAspect: 1.2, current: current, onload: show, onerror: landscapeFallback
+            }));
         };
-        c._refresh();
         return c;
     }
     var drawFrame = 0;
@@ -470,8 +439,12 @@
         d.appendChild(ph);
         d.appendChild(el("div", "pcard__name", esc(c.name)));
         d.appendChild(el("div", "pcard__role", esc(c.role || "")));
-        d._art = function () { TV.photoBox(ph, c.photo, c.name, "w185"); };
-        d._dispose = function () { TV.cancelPhoto(ph); };
+        d._art = function () {
+            if (!c.photo) return;
+            var im = new Image();
+            im.onload = function () { ph.textContent = ""; ph.style.backgroundImage = TV.cssUrl(c.photo); };
+            im.src = c.photo;
+        };
         return d;
     }
     function enrichSeason() {
@@ -739,7 +712,7 @@
                     if (n < 0 || n >= seasonKeys.length) { TV.sound.edge(); return; }
                     seasonIndex = n; TV.sound.tick();
                     var eps = seasons[seasonKeys[seasonIndex]] || [];
-                    epStrip.items = eps; epStrip.index = 0; epStrip.scroll = 0; epStrip._season = seasonKeys[seasonIndex]; epStrip.build(); epStrip.focus(0, true);
+                    epStrip.items = eps; epStrip.index = 0; epStrip.scroll = 0; epStrip.build(); epStrip.focus(0, true);
                     paint(); enrichSeason();
                 }
                 return;

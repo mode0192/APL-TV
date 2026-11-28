@@ -747,7 +747,7 @@
     function vodIcons() { return ["subs", "audio"].concat(hasQuality() ? ["quality"] : [], ["picture", "info"]); }
     function drawLive() {
         if (!ch) return;
-        var n = TV.epg.now(ch), cur = n && n.cur, next = n && n.next, logo = bar.querySelector(".osd__logo") || el("div", "osd__logo");
+        var n = TV.epg.now(ch), cur = n && n.cur, next = n && n.next, logo = el("div", "osd__logo");
         TV.logoBox(logo, ch);
         bar.innerHTML = "";
         bar.appendChild(logo);

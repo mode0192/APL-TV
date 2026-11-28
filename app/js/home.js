@@ -27,7 +27,6 @@
     }
 
     function empty() {
-        strips.forEach(function (s) { s.dispose(); }); clearTimeout(rowTimer); rowTimer = null; rowQueue = [];
         page.innerHTML = "";
         var e = el("div", "empty");
         e.style.top = "300px";
@@ -100,9 +99,7 @@
         if (why[item.id] === "trend") return s ? T("Trending Show") : T("Trending Movie");
         return s ? T("New Series") : T("New Movie");
     }
-    var titleLogo = {};
     function drawHero(item) {
-        TV.cancelTitleLogo(titleLogo);
         heroEl.innerHTML = "";
         if (!item) return;
         var kicker = el("div", "hero__kicker", esc(kickerOf(item)));
@@ -124,7 +121,7 @@
         heroBg(item, backdrops(item, TV.meta.known && TV.meta.known(item)));
         TV.meta.lookup(item).then(function (m) {
             if (!m || featured[heroIndex] !== item) return;
-            if (title.parentNode === heroEl && visible) TV.titleLogo(titleLogo, title, m.logo, "hero__logo");
+            if (m.logo) { var im = el("img", "hero__logo"); im.src = m.logo; im.onload = function () { if (title.parentNode) title.parentNode.replaceChild(im, title); }; }
             var bits = [];
             if (m.imdb) bits.push(TV.meta.imdbBadge(m.imdb));
             if (m.year || item.year) bits.push("<span>" + (m.year || item.year) + "</span>");
@@ -171,14 +168,13 @@
     function makeRow(title, items, kind, opts) {
         opts = opts || {};
         var s = new TV.Strip({
-            title: title, sub: opts.sub, items: items, kind: kind, deferArt: true, height: kind === "poster" ? 440 : kind === "channel" ? 290 : 300,
+            title: title, sub: opts.sub, items: items, kind: kind, height: kind === "poster" ? 440 : kind === "channel" ? 290 : 300,
             make: opts.make || function (it) { return kind === "channel" ? TV.card.channel(it) : TV.card.poster(it); },
             onFocus: function (i, it) { focusItem(it, kind); }
         });
         s.kindOf = kind; s.opts = opts;
         strips.push(s);
         rowsEl.appendChild(s.root);
-        s.setArtVisible(visible && Math.abs(strips.length - 1 - Math.max(0, zone)) <= 1);
     }
     function currentRowItem(it) {
         var selected = strips[zone] && strips[zone].current();
@@ -194,7 +190,6 @@
     function focusItem(it, kind) { if (kind === "channel") return; bgSoon(it.item || it); }
 
     function buildRows() {
-        strips.forEach(function (s) { s.dispose(); });
         rowsEl.innerHTML = "";
         strips = []; rowQueue = []; clearTimeout(rowTimer); rowTimer = null;
         var cw = D.continueWatching();
@@ -290,7 +285,7 @@
     }
     function paint(active) {
         if (active === undefined) active = TV.shell && TV.shell.focusOn() === "view" && visible;
-        strips.forEach(function (s, i) { s.setArtVisible(visible && Math.abs(i - Math.max(0, zone)) <= 1); s.setActive(active && i === zone); });
+        strips.forEach(function (s, i) { s.setActive(active && i === zone); });
         if (heroNav) { if (active && zone === -1) heroNav.refocus(); else heroNav.blur(); }
         scrollTo();
         if (active && zone === -1 && featured[heroIndex]) { var fi = featured[heroIndex]; TV.meta.lookup(fi).then(function (m) { if (m) heroBg(fi, backdrops(fi, m)); }); }

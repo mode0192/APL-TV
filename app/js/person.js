@@ -13,20 +13,22 @@
 
     function initials(name) { return String(name || "").split(/\s+/).map(function (w) { return w.charAt(0); }).join("").slice(0, 2).toUpperCase(); }
     function photoInto(node, url, name) {
-        TV.photoBox(node, url, name, "h632");
+        node.textContent = initials(name);
+        if (!url) return;
+        var im = new Image();
+        im.onload = function () { node.textContent = ""; node.style.backgroundImage = TV.cssUrl(url); };
+        im.src = url;
     }
-    var activePhoto = null;
+
     function open(p, fromItem) {
         root = root || TV.$("person");
-        if (activePhoto) TV.cancelPhoto(activePhoto);
-        strips.forEach(function (s) { s.dispose(); });
         cur = p; from = fromItem || null; strips = []; zone = 0;
         var my = ++token;
         isOpen = true;
         root.innerHTML = "";
         inner = el("div", "person__in");
         var head = el("div", "person__head"), photo = el("div", "person__photo"), txt = el("div", "person__txt");
-        activePhoto = photo; photoInto(photo, p.photo, p.name);
+        photoInto(photo, p.photo, p.name);
         txt.innerHTML = "<div class='person__name'>" + esc(p.name) + "</div><div class='person__meta'>" + esc(p.role ? T("“{role}” in {title}", { role: p.role, title: (fromItem && (fromItem.title || fromItem.name)) || "" }) : "") +
             "</div><div class='person__bio'></div>";
         head.appendChild(photo); head.appendChild(txt);
@@ -96,8 +98,6 @@
     function close() {
         token++;
         isOpen = false;
-        if (activePhoto) TV.cancelPhoto(activePhoto);
-        activePhoto = null; strips.forEach(function (s) { s.dispose(); }); strips = [];
         root.classList.remove("is-open");
         TV.popNav(screen);
     }

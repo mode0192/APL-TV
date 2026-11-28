@@ -62,7 +62,7 @@
     }
 
     /* ---------- the screen saver ---------- */
-    var root = null, layers = [], clock = null, shown = false, pics = [], picIndex = 0, timers = [], pictureRequest = 0, pictureCancel = null;
+    var root = null, layers = [], clock = null, shown = false, pics = [], picIndex = 0, timers = [];
     function build() {
         root = document.createElement("div");
         root.className = "saver";
@@ -127,20 +127,20 @@
     }
     function nextPicture() {
         if (!shown || !pics.length) return;
-        if (pictureCancel) pictureCancel();
-        var request = ++pictureRequest, pic = pics[picIndex++ % pics.length];
-        var front = layers[0].classList.contains("is-on") ? layers[1] : layers[0], back = front === layers[0] ? layers[1] : layers[0], title = clock.children[2];
-        function current() { return shown && pictureRequest === request; }
-        pictureCancel = TV.loadImage(pic.url, { size: "w1280", minAspect: 1.2, current: current, onload: function (im) {
-            if (!current()) return;
-            front.innerHTML = ""; im.className = "artwork-backdrop-img"; front.appendChild(im);
+        var pic = pics[picIndex++ % pics.length], url = TV.sized(pic.url, "w1280");
+        var front = layers[picIndex % 2], back = layers[(picIndex + 1) % 2], title = clock.children[2];
+        var img = new Image();
+        img.onload = function () {
+            if (!shown) return;
+            front.style.backgroundImage = TV.cssUrl(url);
             front.classList.remove("is-moving"); void front.offsetWidth;
             front.classList.toggle("is-left", Math.random() < 0.5);
             front.classList.add("is-moving", "is-on");
             back.classList.remove("is-on");
             title.classList.remove("is-on");
-            setTimeout(function () { if (current()) { title.textContent = pic.title; title.classList.add("is-on"); } }, 700);
-        } });
+            setTimeout(function () { title.textContent = pic.title; title.classList.add("is-on"); }, 700);
+        };
+        img.src = url;
     }
     function show() {
         if (shown) return;
@@ -157,11 +157,10 @@
     }
     function hide() {
         if (!shown) return;
-        shown = false; pictureRequest++;
-        if (pictureCancel) pictureCancel(); pictureCancel = null;
+        shown = false;
         timers.forEach(clearInterval); timers = [];
         root.classList.remove("is-on");
-        layers.forEach(function (l) { l.classList.remove("is-on", "is-moving"); l.innerHTML = ""; });
+        layers.forEach(function (l) { l.classList.remove("is-on", "is-moving"); });
     }
 
     // Any key while the saver shows only brings APL TV back

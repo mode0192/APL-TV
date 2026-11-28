@@ -294,6 +294,11 @@ test("provider catalogs and old saved rows preserve artwork and parent TMDb iden
 function detailBrowser() {
     const h = uiBrowser(), TV = h.TV;
     TV.data.vodInfo = () => Promise.resolve(null); TV.data.seriesInfo = () => Promise.resolve(null);
+    TV.Strip = function (opts) {
+        this.items = opts.items; this.index = 0; this.root = TV.el("div"); this.strip = this.root;
+        this.focus = i => { this.index = i; }; this.setActive = () => {};
+        opts.items.forEach(it => { const c = opts.make(it); this.root.appendChild(c); TV.later(() => { if (c._art) c._art(); }); });
+    };
     h.load("detail.js"); return h;
 }
 
@@ -303,14 +308,14 @@ test("detail navigation prevents late loads and queued paints from replacing the
     const late = h.last(a);
     TV.detail.open({ id: "b", kind: "movie", name: "B", backdrop: b }); h.last(b).load(); await h.settle();
     late.load(); await h.settle();
-    const bg = h.document.getElementById("detail").querySelector(".detail__bg"); assert.equal(bg.querySelector(".artwork-backdrop-img")?.src, b);
+    const bg = h.document.getElementById("detail").querySelector(".detail__bg"); assert.equal(bg.style.backgroundImage, TV.cssUrl(b));
     TV.detail.open({ id: "a", kind: "movie", name: "A", backdrop: a });
     const decode = deferred(); h.last(a).decode = () => decode.promise; h.last(a).load();
     TV.detail.open({ id: "b", kind: "movie", name: "B", backdrop: b }); h.last(b).load(); await h.settle();
     decode.resolve(); await h.settle();
-    assert.equal(bg.querySelector(".artwork-backdrop-img")?.src, b);
+    assert.equal(bg.style.backgroundImage, TV.cssUrl(b));
     TV.detail.open({ id: "a", kind: "movie", name: "A", backdrop: a }); h.last(a).load();
-    TV.detail.open({ id: "b", kind: "movie", name: "B", backdrop: b }); await h.settle(); assert.notEqual(bg.querySelector(".artwork-backdrop-img")?.src, a);
+    TV.detail.open({ id: "b", kind: "movie", name: "B", backdrop: b }); await h.settle(); assert.notEqual(bg.style.backgroundImage, TV.cssUrl(a));
 });
 
 test("movie and series details use provider backdrop strings and refresh broken catalog images", async () => {
@@ -319,7 +324,7 @@ test("movie and series details use provider backdrop strings and refresh broken 
         const info = () => Promise.resolve({ info: Object.assign({ backdrop_path: url }, kind === "movie" ? { tmdb_id: "12bad", tmdb: "550" } : { tmdb: "12bad", tmdb_id: "550" }), seasons: {} });
         TV.data.vodInfo = TV.data.seriesInfo = info;
         TV.detail.open(it); await h.settle(); h.last(url).load(); await h.settle();
-        assert.equal(h.document.getElementById("detail").querySelector(".detail__bg").querySelector(".artwork-backdrop-img")?.src, url);
+        assert.equal(h.document.getElementById("detail").querySelector(".detail__bg").style.backgroundImage, TV.cssUrl(url));
         assert.equal(+it.tmdb, 550);
     }
 });
@@ -337,7 +342,7 @@ test("a broken detail landscape falls through to a clear, fitted poster without 
     const h = detailBrowser(), TV = h.TV, bad = "https://images.test/broken", poster = "https://images.test/poster";
     TV.detail.open({ id: "a", kind: "movie", name: "A", backdrop: bad, poster }); h.last(bad).error(); await finishImage(h, poster, 500, 750);
     const bg = h.document.getElementById("detail").querySelector(".detail__bg");
-    assert.equal(bg.querySelector(".artwork-backdrop-img")?.src, poster); assert.equal(bg.querySelector(".artwork-backdrop-img")?.style.objectFit, "contain"); assert.equal(bg.querySelector(".artwork-backdrop-img")?.style.objectPosition, "right center");
+    assert.equal(bg.style.backgroundImage, TV.cssUrl(poster)); assert.equal(bg.style.backgroundSize, "contain"); assert.equal(bg.style.backgroundPosition, "right center");
     assert.equal(bg.querySelector("canvas"), null);
 });
 
@@ -350,7 +355,7 @@ test("series posters stay sharp at a bounded size in normal and Light Mode", asy
         const fitted = poster.replace("/original/", small ? "/w342/" : "/w780/");
         h.last(fitted); await finishImage(h, fitted, small ? 342 : 780, small ? 513 : 1170);
         const bg = h.document.getElementById("detail").querySelector(".detail__bg");
-        assert.equal(bg.querySelector(".artwork-backdrop-img")?.src, fitted); assert.equal(bg.querySelector(".artwork-backdrop-img")?.style.objectFit, "contain"); assert.equal(bg.querySelector("canvas"), null);
+        assert.equal(bg.style.backgroundImage, TV.cssUrl(fitted)); assert.equal(bg.style.backgroundSize, "contain"); assert.equal(bg.querySelector("canvas"), null);
         assert(!h.requests.some(r => /\/original\/|\/w1280\//.test(r.url)));
     }
 });
@@ -362,7 +367,7 @@ test("a wide provider cover wins over valid metadata and provider portraits", as
     TV.detail.open({ id: "series", kind: "series", name: "Series", poster: portrait }); await h.settle();
     await finishImage(h, portrait, 780, 1170); h.last(wide).load(1280, 720); await h.settle();
     const bg = h.document.getElementById("detail").querySelector(".detail__bg");
-    assert.equal(bg.querySelector(".artwork-backdrop-img")?.src, wide); assert.equal(bg.querySelector(".artwork-backdrop-img")?.style.objectFit, "cover"); assert.equal(bg.querySelector(".artwork-backdrop-img")?.style.objectPosition, "center");
+    assert.equal(bg.style.backgroundImage, TV.cssUrl(wide)); assert.equal(bg.style.backgroundSize, "cover"); assert.equal(bg.style.backgroundPosition, "center");
     assert(!h.requests.some(r => r.url === metaPoster)); assert.equal(bg.querySelector("canvas"), null);
 });
 
@@ -371,7 +376,7 @@ test("a landscape screenshot stored as the catalog poster remains a sharp full b
     h.TV.detail.open({ id: "series", kind: "series", name: "Series", poster: url }); await h.settle();
     h.last(url).load(1920, 1080); await h.settle();
     const bg = h.document.getElementById("detail").querySelector(".detail__bg");
-    assert.equal(bg.querySelector(".artwork-backdrop-img")?.src, url); assert.equal(bg.querySelector(".artwork-backdrop-img")?.style.objectFit, "cover"); assert.equal(bg.querySelector("canvas"), null);
+    assert.equal(bg.style.backgroundImage, h.TV.cssUrl(url)); assert.equal(bg.style.backgroundSize, "cover"); assert.equal(bg.querySelector("canvas"), null);
 });
 
 test("late landscape metadata replaces a fitted poster and failed upgrades preserve it", async () => {
@@ -379,12 +384,12 @@ test("late landscape metadata replaces a fitted poster and failed upgrades prese
         const h = detailBrowser(), TV = h.TV, metadata = deferred(), poster = "https://images.test/portrait", landscape = "https://images.test/landscape";
         TV.meta.lookup = () => metadata.promise;
         TV.detail.open({ id: "series", kind: "series", name: "Series", poster }); await h.settle(); await finishImage(h, poster, 780, 1170);
-        const bg = h.document.getElementById("detail").querySelector(".detail__bg"); assert.equal(bg.querySelector(".artwork-backdrop-img")?.style.objectFit, "contain");
+        const bg = h.document.getElementById("detail").querySelector(".detail__bg"); assert.equal(bg.style.backgroundSize, "contain");
         metadata.resolve({ tmdbId: 550, backdrop: landscape, backdrops: [landscape] }); await h.settle();
         if (succeeds) h.last(landscape).load(); else h.last(landscape).error();
         await h.settle();
-        assert.equal(bg.querySelector(".artwork-backdrop-img")?.src, succeeds ? landscape : poster);
-        assert.equal(bg.querySelector(".artwork-backdrop-img")?.style.objectFit, succeeds ? "cover" : "contain"); assert.equal(bg.querySelector(".artwork-backdrop-img")?.style.objectPosition, succeeds ? "center" : "right center");
+        assert.equal(bg.style.backgroundImage, TV.cssUrl(succeeds ? landscape : poster));
+        assert.equal(bg.style.backgroundSize, succeeds ? "cover" : "contain"); assert.equal(bg.style.backgroundPosition, succeeds ? "center" : "right center");
     }
 });
 
@@ -394,7 +399,7 @@ test("a prior title's queued poster cannot change the next title's image or sizi
     h.last(poster).load(780, 1170); h.last(poster).load(780, 1170);
     TV.detail.open({ id: "new", kind: "movie", name: "New", backdrop: landscape }); h.last(landscape).load(); await h.settle();
     const bg = h.document.getElementById("detail").querySelector(".detail__bg");
-    assert.equal(bg.querySelector(".artwork-backdrop-img")?.src, landscape); assert.equal(bg.querySelector(".artwork-backdrop-img")?.style.objectFit, "cover"); assert.equal(bg.querySelector(".artwork-backdrop-img")?.style.objectPosition, "center");
+    assert.equal(bg.style.backgroundImage, TV.cssUrl(landscape)); assert.equal(bg.style.backgroundSize, "cover"); assert.equal(bg.style.backgroundPosition, "center");
 });
 
 test("episode stills override low-quality provider images and use the Light Mode size", async () => {
@@ -408,7 +413,7 @@ test("episode stills override low-quality provider images and use the Light Mode
         TV.detail.open({ id: "series", kind: "series", name: "Series" }); await h.settle(); await h.settle(20);
         assert.equal(ep._still, still);
         const url = still.replace("/original/", small ? "/w300/" : "/original/"); h.last(url).load(1280, 720); await h.settle();
-        const art = h.document.getElementById("detail").querySelector(".ep__art"); assert.equal(art.querySelector(".artwork-episode-img")?.src, url);
+        const art = h.document.getElementById("detail").querySelector(".ep__art"); assert.equal(art.style.backgroundImage, TV.cssUrl(url));
     }
 });
 
@@ -417,7 +422,7 @@ test("broken episode stills and landscapes continue to the poster fallback", asy
     TV.data.seriesInfo = () => Promise.resolve({ info: {}, seasons: { "1": [ep] } });
     TV.detail.open({ id: "series", kind: "series", name: "Series", poster }); await h.settle(); await h.settle(20);
     h.last(ep.image).error(); h.last(poster).load(500, 750); await h.settle();
-    assert.equal(h.document.getElementById("detail").querySelector(".ep__art").querySelector(".artwork-episode-img")?.src, poster);
+    assert.equal(h.document.getElementById("detail").querySelector(".ep__art").style.backgroundImage, TV.cssUrl(poster));
 });
 
 
@@ -523,118 +528,6 @@ test("search keeps matching artwork when refining or confirming a query", () => 
     const before = scans; keyboard.onDone("alp"); h.run(300); assert.equal(scans,before);
 });
 
-
-
-test("channel logos use the loaded image directly, keep fallbacks and retry after failure", () => {
-    const h = uiBrowser(), TV = h.TV, node = TV.el("div"), a = "https://images.test/logo-a", b = "https://images.test/logo-b";
-    const c = { name:"Channel", logo:[a,b] };
-    TV.logoBox(node,c);
-    h.last(a).error(); h.last(b).load(120,80);
-    const image = node.querySelector(".artwork-logo-img");
-    assert.equal(image,h.last(b)); assert.equal(image.src,b);
-    TV.logoBox(node,c); assert.equal(node.querySelector(".artwork-logo-img"),image);
-    assert.equal(h.requests.length,2);
-    let state;
-    const fail = {name:"Other",logo:"https://images.test/offline"};
-    TV.logoBox(node,fail,ok=>state=ok); h.last(fail.logo).error(); assert.equal(state,false);
-    TV.logoBox(node,fail,ok=>state=ok); assert.equal(h.requests.length,3);
-    h.clock(30001); TV.logoBox(node,fail,ok=>state=ok);
-    h.last(fail.logo).load(120,80); assert.equal(state,true);
-});
-
-test("channel logo replacement cancels the previous request and rejects late images", () => {
-    const h = uiBrowser(), TV = h.TV, node=TV.el("div"), a="https://images.test/old-logo", b="https://images.test/new-logo";
-    TV.logoBox(node,{name:"A",logo:a}); const old=h.last(a);
-    TV.logoBox(node,{name:"B",logo:b}); assert.equal(old.src,"");
-    old.load(100,100); assert(!node.querySelector(".artwork-logo-img"));
-    h.last(b).load(100,100); assert.equal(node.querySelector(".artwork-logo-img").src,b);
-});
-
-test("live channel window prepares and retains actual neighboring logo elements", () => {
-    const h=uiBrowser(),TV=h.TV,items=Array.from({length:90},(_,i)=>({name:"Channel "+i,logo:"https://images.test/live/"+i}));
-    TV.sound={tick(){}};
-    const list=new TV.HList({clip:TV.el("div"),step:336,viewW:1728,render:(ch,i,reuse)=>{
-        const c=TV.el("div"), logo=reuse||TV.el("div"); TV.logoBox(logo,ch); c.appendChild(logo);return c;
-    }});
-    list.set(items,0); const old=list.cards[0]; h.last(items[0].logo).load(100,100);
-    const image=old.querySelector(".artwork-logo-img");
-    TV.keyAt=h.context.Date.now(); h.run(80); assert(list.cards[7]);
-    list.focus(5);list.focus(0);assert.equal(list.cards[0],old);
-    list.refresh();assert.equal(list.cards[0].querySelector(".artwork-logo-img"),image);
-    assert.equal(h.requests.filter(r=>r.url===items[0].logo).length,1);
-    for(let i=1;i<90;i++){list.focus(i);h.run(16);}
-    assert(Object.keys(list.cards).length<=19);
-});
-
-test("guide row changes and EPG refresh keep the loaded logo element", () => {
-    const h=uiBrowser(),TV=h.TV,channels=Array.from({length:25},(_,i)=>({id:String(i),num:i+1,name:"Channel "+i,logo:"https://images.test/guide/"+i}));
-    let update;
-    Object.assign(TV.data,{catalog:()=>({live:{chans:channels},epg:[1]}),sources:()=>[{}],channelsIn:()=>channels});
-    TV.epg={range:()=>[],ensure(){},onUpdate:fn=>update=fn};
-    TV.shell={focusOn:()=> "view"};TV.osd={isOpen:()=>false};TV.multiview={isOpen:()=>false};
-    TV.sound={tick(){},edge(){}};TV.KEY={UP:38,DOWN:40,LEFT:37,RIGHT:39};
-    h.load("guide.js");TV.views.guide.show();
-    const root=TV.$("v-guide"), logo=root.querySelector(".grow__logo"); h.last(channels[0].logo).load(100,100);
-    const image=logo.querySelector(".artwork-logo-img");
-    TV.views.guide.key(TV.KEY.DOWN);update();
-    assert.equal(root.querySelector(".grow__logo"),logo);
-    assert.equal(logo.querySelector(".artwork-logo-img"),image);
-    assert.equal(h.requests.filter(r=>r.url===channels[0].logo).length,1);
-});
-
-test("deferred Home rows do not request posters before the row is approached", () => {
-    const h=uiBrowser(),TV=h.TV, item={id:"defer",kind:"movie",title:"Movie",poster:"https://images.test/defer"};
-    const row=new TV.Strip({items:[item],make:TV.card.poster,deferArt:true});
-    assert.equal(h.requests.length,0);
-    row.setArtVisible(true); assert.equal(h.requests.length,1);
-    h.last(item.poster).load(342,513);const im=row.cards[0].querySelector(".card__img");
-    row.setArtVisible(false);row.setArtVisible(true);
-    assert.equal(row.cards[0].querySelector(".card__img"),im); assert.equal(h.requests.length,1);
-});
-
-test("title logos keep their decoded element and cannot paint into a newer title", () => {
-    const h=uiBrowser(),TV=h.TV,state={},wrap=TV.el("div"),t1=TV.el("div"),a="https://images.test/title";
-    wrap.appendChild(t1); TV.titleLogo(state,t1,a,"title-logo");
-    h.last(a).load(500,100);const image=wrap.querySelector(".title-logo");
-    const t2=TV.el("div");wrap.appendChild(t2);TV.titleLogo(state,t2,a,"title-logo");
-    assert.equal(wrap.querySelector(".title-logo"),image);assert.equal(h.requests.length,1);
-    const t3=TV.el("div"),b="https://images.test/old-title",c="https://images.test/new-title";
-    wrap.appendChild(t3);TV.titleLogo(state,t3,b,"title-logo");const old=h.last(b);
-    TV.cancelTitleLogo(state);TV.titleLogo(state,t3,c,"title-logo");old.load(500,100);
-    assert.equal(t3.parentNode,wrap);h.last(c).load(500,100);assert.equal(t3.parentNode,null);
-});
-
-test("episode metadata redraw keeps the same loaded thumbnail and upgrades without blanking", async () => {
-    const h=detailBrowser(),TV=h.TV, provider="https://images.test/episode-provider", still="https://image.tmdb.org/t/p/original/episode-new.jpg";
-    const episode={id:"e1",season:1,episode:1,image:provider}, season=deferred(), cert=deferred();
-    TV.meta.lookup=()=>Promise.resolve({tmdbId:550});
-    TV.meta.season=()=>season.promise;TV.meta.certs=()=>cert.promise;
-    TV.data.seriesInfo=()=>Promise.resolve({info:{tmdb_id:550},seasons:{"1":[episode]}});
-    TV.detail.open({id:"series",kind:"series",name:"Series"});await h.settle();await h.settle(20);
-    h.last(provider).load(600,340);const root=TV.$("detail"),art=root.querySelector(".ep__art"),image=art.querySelector(".artwork-episode-img");
-    assert(image);
-    cert.resolve({});await h.settle();await h.settle(20);
-    assert.equal(root.querySelector(".ep__art"),art); assert.equal(art.querySelector(".artwork-episode-img"),image);
-    assert.equal(h.requests.filter(r=>r.url===provider).length,1);
-    season.resolve({eps:{1:{name:"Name",still}}});await h.settle();await h.settle(20);
-    assert.equal(art.querySelector(".artwork-episode-img"),image);
-    h.last(still).load(); assert.equal(art.querySelector(".artwork-episode-img").src,still);
-});
-
-test("person photo upgrade preserves a usable photo and rejects stale responses", () => {
-    const h=uiBrowser(),TV=h.TV,node=TV.el("div"),a="https://images.test/person-a",b="https://images.test/person-b";
-    TV.photoBox(node,a,"Person","w185");h.last(a).load(185,278);const image=node.querySelector(".artwork-person-img");
-    TV.photoBox(node,b,"Person","h632");assert.equal(node.querySelector(".artwork-person-img"),image);
-    h.last(b).error();assert.equal(node.querySelector(".artwork-person-img"),image);
-    TV.cancelPhoto(node);
-});
-
-test("a known search poster displays without waiting for an extra metadata lookup", () => {
-    const h=uiBrowser(),TV=h.TV,url="https://image.tmdb.org/t/p/w342/search.jpg";
-    TV.meta.want=()=>()=>{};
-    const c=TV.card.poster({id:"x",kind:"movie",title:"Title",_ref:{poster:url}});
-    c._art();h.last(url).load(342,513);assert.equal(c.querySelector(".card__img").src,url);
-});
 
 async function main() {
     let failed = 0;
