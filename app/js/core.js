@@ -275,8 +275,11 @@
         function output(write, record) {
             var line = JSON.stringify(record) + "\n";
             valid(line.length <= MAX_LINE);
-            for (var i = 0; i < line.length; i += CHUNK) {
-                if (write(line.slice(i, i + CHUNK)) === false) throw new Error("Backup write failed");
+            for (var i = 0; i < line.length;) {
+                var end = Math.min(i + CHUNK, line.length), last = line.charCodeAt(end - 1);
+                if (end < line.length && last >= 0xd800 && last <= 0xdbff) end--;
+                if (write(line.slice(i, end)) === false) throw new Error("Backup write failed");
+                i = end;
             }
         }
         function reader(read) {
@@ -300,7 +303,7 @@
                     if (typeof part !== "string") throw new Error("Backup read failed");
                     if (!part.length) eof = true;
                     else buffer += part;
-                    valid(checked <= MAX_LINE && buffer.length <= MAX_LINE + CHUNK);
+                    valid(checked <= MAX_LINE && buffer.length <= MAX_LINE + CHUNK + 1);
                 }
             };
         }

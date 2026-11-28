@@ -90,7 +90,7 @@ async function test(name, fn) { await fn(); passed++; console.log("ok - " + name
         assert(!backup.includes("never export")); assert(!backup.includes("diagnostics")); assert(!backup.includes("apltv.helperPort"));
     });
     await test("Corrupt, truncated, foreign and unsupported-version files cannot replace data", async () => {
-        for (const bad of ["{}", backup.replace('"version":1','"version":999'), backup.slice(0,-30), backup+"{}\n", backup.replace('"store":"kv"','"store":"other"')]) {
+        for (const bad of ["{}", backup.replace('"version":1','"version":999'), backup.slice(0,-30), backup+"{}\n", backup+"null\n", backup.replace('"store":"kv"','"store":"other"')]) {
             const f = fixture(prior,[["old",42]]);
             await assert.rejects(f.TV.backup.restore(input(bad, 19)));
             assert.deepEqual(Array.from(f.local),prior);
@@ -124,6 +124,19 @@ async function test(name, fn) { await fn(); passed++; console.log("ok - " + name
         await f.TV.idb.del("cat:src");await f.TV.idb.prune("future:");
         assert.equal(f.local.get("apltv.prefs"),local[0][1]);assert(f.local.has("apltv.sources"));
         assert.deepEqual(obj(f.records.get("cat:src")),database[0][1]);assert(f.records.has("future:feature"));
+    });
+    await test("UTF-16 surrogate pairs are not split across native write chunks", async () => {
+        const f = fixture([], [["long","x".repeat(32731) + "🚀" + "x".repeat(32768)]]);
+        let parts = [];
+        await f.TV.backup.write(chunk => {
+            assert(chunk.length <= 32768);
+            assert(!/[\uD800-\uDBFF]$/.test(chunk));
+            assert(!/^[\uDC00-\uDFFF]/.test(chunk));
+            parts.push(chunk); return true;
+        });
+        const target = fixture();
+        await target.TV.backup.restore(input(parts.join(""), 19));
+        assert.equal(target.records.get("long"),f.records.get("long"));
     });
     await test("Unavailable IndexedDB and write errors fail without pretending to save", async () => {
         await assert.rejects(dump(fixture(prior,[],{noDb:true})));
