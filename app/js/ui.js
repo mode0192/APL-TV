@@ -625,7 +625,10 @@
         var tiles = [];
         items.forEach(function (it) {
             if (it.header) { list.appendChild(el("div", "menu__head", esc(it.header))); return; }
-            var r = el("div", "menu__item" + (it.danger ? " is-danger" : ""), "<span class='menu__label'>" + esc(it.label) + "</span>" + (it.check ? "<span class='menu__check'>" + TV.icon("check", 30) + "</span>" : (it.icon ? TV.icon(it.icon, 30) : "")));
+            // Isolate a category name's natural bidi direction from its trailing count.
+            var label = it.labelCount === undefined || it.labelCount === null ? "<span class='menu__label'>" + esc(it.label) + "</span>" :
+                "<span class='menu__label menu__label--counted' dir='ltr'><bdi class='menu__name' dir='auto'>" + esc(it.label) + "</bdi><span class='menu__count' dir='ltr'>· " + esc(it.labelCount) + "</span></span>";
+            var r = el("div", "menu__item" + (it.danger ? " is-danger" : ""), label + (it.check ? "<span class='menu__check'>" + TV.icon("check", 30) + "</span>" : (it.icon ? TV.icon(it.icon, 30) : "")));
             list.appendChild(r);
             tiles.push(r);
         });

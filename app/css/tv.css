@@ -523,6 +523,10 @@ body.is-preview { cursor: default; }
 .menu__list { position: relative; max-height: 852px; overflow: hidden; margin: 0 -14px; padding: 6px 14px; scroll-behavior: smooth; }
 .reduce-motion .menu__list { scroll-behavior: auto; }
 .menu__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Category names may be RTL or mixed; the count always follows on the physical right. */
+.menu__label--counted { display: flex; align-items: baseline; direction: ltr; }
+.menu__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.menu__count { flex: none; margin-left: 0.45em; white-space: nowrap; }
 
 .alert { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 45; display: flex; align-items: center; justify-content: center; background: rgba(8, 9, 12, 0.9); opacity: 0; pointer-events: none; transition: opacity 220ms ease; }
 .alert.is-open { opacity: 1; pointer-events: auto; }
