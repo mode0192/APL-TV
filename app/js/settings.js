@@ -68,8 +68,6 @@
         if (D.sources().length) rows.push({ label: T("Edit on Your Phone"), acc: "chevron", icon: "phone", desc: T("Hide and order your categories, make your groups of channels, order your favorites, rename or hide channels on your phone, then send it all to the TV."),
             run: function () { push(editPhonePage()); } });
         rows.push({ label: T("Add a Playlist"), acc: "chevron", icon: "plus", desc: T("Your M3U playlist, your Xtream account, a Stalker portal, or your own media server (Jellyfin, Emby, Plex)."), run: function () { push(addPage()); } });
-        group("backup");
-        rows.push(backupEntry());
         rows.push({ section: T("Playback") });
         group("playback");
         rows.push(toggleRow(T("Automatic Preview"), "autoPreview", T("In Live TV, staying on a channel plays it behind the list. Off: a channel only plays when you press OK.")));
@@ -215,6 +213,8 @@
                 if (code) items.push({ label: T("Turn Off"), danger: true, run: function () { TV.voice.setRelayCode(""); redraw(); } });
                 TV.menu(T("Alexa Skill"), items);
             } });
+        group("backup");
+        rows.push(backupEntry());
         rows.push({ section: T("Updates") });
         group("updates");
         rows.push(toggleRow(T("Automatic Updates"), "autoUpdate", T("APL TV checks GitHub every 6 hours and updates itself, then restarts when nothing is playing. Your playlists and settings stay.")));
@@ -263,11 +263,12 @@
     }
 
     function mainPage() {
-        var rows = TV.ANDROID ? settingsCategories().map(function (c) {
-            return { label: c.title, icon: c.icon, desc: c.desc, acc: "chevron",
-                run: function () { push(categoryPage(c.id)); } };
-        }) : settingsRows().rows;
-        if (TV.ANDROID) rows.splice(1, 0, backupEntry());
+        var rows = TV.ANDROID ? settingsCategories().reduce(function (list, c) {
+            if (c.id === "system") list.push(backupEntry());
+            list.push({ label: c.title, icon: c.icon, desc: c.desc, acc: "chevron",
+                run: function () { push(categoryPage(c.id)); } });
+            return list;
+        }, []) : settingsRows().rows;
         return { settingsRoot: true, title: T("Settings"), icon: "gear",
             desc: T("Your playlists and how APL TV works."), rows: rows };
     }
